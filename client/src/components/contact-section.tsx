@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { Mail, Phone, MapPin } from "lucide-react";
+import elizabethPhotoPath from "@assets/514338566_10239198241838132_1395442121224763527_n_1755740537041.jpg";
 
 const contactSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -66,7 +67,7 @@ export default function ContactSection() {
         <div className="grid md:grid-cols-2 gap-12">
           <div>
             <img 
-              src="/attached_assets/514338566_10239198241838132_1395442121224763527_n_1755740537041.jpg"
+              src={elizabethPhotoPath}
               alt="Elizabeth May - Professional College Essay Consultant" 
               className="w-full h-64 md:h-80 object-cover rounded-lg shadow-lg"
             />
