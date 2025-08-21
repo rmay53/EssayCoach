@@ -1,171 +1,204 @@
-import { Appointment, EssaySubmission, Payment, AvailableSlot } from "../shared/schema";
+import { 
+  type User, 
+  type InsertUser, 
+  type Consultation, 
+  type InsertConsultation,
+  type Essay,
+  type InsertEssay,
+  type ContactMessage,
+  type InsertContactMessage,
+  type Payment,
+  type InsertPayment
+} from "@shared/schema";
+import { randomUUID } from "crypto";
 
 export interface IStorage {
-  // Appointments
-  createAppointment(appointment: Omit<Appointment, 'id' | 'createdAt'>): Promise<Appointment>;
-  getAppointments(): Promise<Appointment[]>;
-  getAppointmentById(id: string): Promise<Appointment | null>;
-  updateAppointment(id: string, appointment: Partial<Appointment>): Promise<Appointment | null>;
+  // User methods
+  getUser(id: string): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
   
-  // Essay Submissions
-  createEssaySubmission(submission: Omit<EssaySubmission, 'id' | 'submittedAt'>): Promise<EssaySubmission>;
-  getEssaySubmissions(): Promise<EssaySubmission[]>;
-  getEssaySubmissionById(id: string): Promise<EssaySubmission | null>;
-  updateEssaySubmission(id: string, submission: Partial<EssaySubmission>): Promise<EssaySubmission | null>;
+  // Consultation methods
+  createConsultation(consultation: InsertConsultation): Promise<Consultation>;
+  getConsultations(): Promise<Consultation[]>;
+  getConsultationById(id: string): Promise<Consultation | undefined>;
+  updateConsultationStatus(id: string, status: string): Promise<Consultation | undefined>;
   
-  // Payments
-  createPayment(payment: Omit<Payment, 'id' | 'createdAt'>): Promise<Payment>;
+  // Essay methods
+  createEssay(essay: InsertEssay): Promise<Essay>;
+  getEssays(): Promise<Essay[]>;
+  getEssayById(id: string): Promise<Essay | undefined>;
+  getEssaysByStudent(studentName: string): Promise<Essay[]>;
+  updateEssayStatus(id: string, status: string): Promise<Essay | undefined>;
+  
+  // Contact message methods
+  createContactMessage(message: InsertContactMessage): Promise<ContactMessage>;
+  getContactMessages(): Promise<ContactMessage[]>;
+  
+  // Payment methods
+  createPayment(payment: InsertPayment): Promise<Payment>;
   getPayments(): Promise<Payment[]>;
-  getPaymentByAppointmentId(appointmentId: string): Promise<Payment | null>;
-  
-  // Available Slots
-  createAvailableSlot(slot: Omit<AvailableSlot, 'id'>): Promise<AvailableSlot>;
-  getAvailableSlots(): Promise<AvailableSlot[]>;
-  updateAvailableSlot(id: string, slot: Partial<AvailableSlot>): Promise<AvailableSlot | null>;
-  deleteAvailableSlot(id: string): Promise<boolean>;
+  updatePaymentStatus(id: string, status: string, stripePaymentIntentId?: string): Promise<Payment | undefined>;
 }
 
-// In-memory storage implementation
 export class MemStorage implements IStorage {
-  private appointments: Appointment[] = [];
-  private essaySubmissions: EssaySubmission[] = [];
-  private payments: Payment[] = [];
-  private availableSlots: AvailableSlot[] = [];
+  private users: Map<string, User>;
+  private consultations: Map<string, Consultation>;
+  private essays: Map<string, Essay>;
+  private contactMessages: Map<string, ContactMessage>;
+  private payments: Map<string, Payment>;
 
   constructor() {
-    // Initialize with some sample available slots
-    this.initializeSampleSlots();
+    this.users = new Map();
+    this.consultations = new Map();
+    this.essays = new Map();
+    this.contactMessages = new Map();
+    this.payments = new Map();
   }
 
-  private initializeSampleSlots() {
-    const today = new Date();
-    const slots = [];
-    
-    // Add slots for the next 30 days
-    for (let i = 1; i <= 30; i++) {
-      const date = new Date(today);
-      date.setDate(today.getDate() + i);
-      
-      // Skip weekends
-      if (date.getDay() === 0 || date.getDay() === 6) continue;
-      
-      const dateStr = date.toISOString().split('T')[0];
-      
-      // Add morning and afternoon slots
-      const times = ['10:00 AM', '11:00 AM', '2:00 PM', '3:00 PM', '4:00 PM'];
-      times.forEach(time => {
-        slots.push({
-          id: `slot-${dateStr}-${time.replace(/[:\s]/g, '')}`,
-          date: dateStr,
-          time: time,
-          isBooked: false
-        });
-      });
+  // User methods
+  async getUser(id: string): Promise<User | undefined> {
+    return this.users.get(id);
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    return Array.from(this.users.values()).find(
+      (user) => user.username === username,
+    );
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const id = randomUUID();
+    const user: User = { ...insertUser, id };
+    this.users.set(id, user);
+    return user;
+  }
+
+  // Consultation methods
+  async createConsultation(insertConsultation: InsertConsultation): Promise<Consultation> {
+    const id = randomUUID();
+    const consultation: Consultation = {
+      ...insertConsultation,
+      id,
+      status: "scheduled",
+      createdAt: new Date(),
+    };
+    this.consultations.set(id, consultation);
+    return consultation;
+  }
+
+  async getConsultations(): Promise<Consultation[]> {
+    return Array.from(this.consultations.values()).sort(
+      (a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime()
+    );
+  }
+
+  async getConsultationById(id: string): Promise<Consultation | undefined> {
+    return this.consultations.get(id);
+  }
+
+  async updateConsultationStatus(id: string, status: string): Promise<Consultation | undefined> {
+    const consultation = this.consultations.get(id);
+    if (consultation) {
+      consultation.status = status;
+      this.consultations.set(id, consultation);
+      return consultation;
     }
-    
-    this.availableSlots = slots;
+    return undefined;
   }
 
-  // Appointments
-  async createAppointment(appointment: Omit<Appointment, 'id' | 'createdAt'>): Promise<Appointment> {
-    const newAppointment: Appointment = {
-      ...appointment,
-      id: `apt-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      createdAt: new Date()
+  // Essay methods
+  async createEssay(insertEssay: InsertEssay): Promise<Essay> {
+    const id = randomUUID();
+    const essay: Essay = {
+      ...insertEssay,
+      id,
+      status: "submitted",
+      uploadDate: new Date(),
+      wordLimit: insertEssay.wordLimit || null,
+      dueDate: insertEssay.dueDate || null,
+      additionalNotes: insertEssay.additionalNotes || null,
     };
-    this.appointments.push(newAppointment);
-    return newAppointment;
+    this.essays.set(id, essay);
+    return essay;
   }
 
-  async getAppointments(): Promise<Appointment[]> {
-    return [...this.appointments];
+  async getEssays(): Promise<Essay[]> {
+    return Array.from(this.essays.values()).sort(
+      (a, b) => new Date(b.uploadDate!).getTime() - new Date(a.uploadDate!).getTime()
+    );
   }
 
-  async getAppointmentById(id: string): Promise<Appointment | null> {
-    return this.appointments.find(apt => apt.id === id) || null;
+  async getEssayById(id: string): Promise<Essay | undefined> {
+    return this.essays.get(id);
   }
 
-  async updateAppointment(id: string, appointment: Partial<Appointment>): Promise<Appointment | null> {
-    const index = this.appointments.findIndex(apt => apt.id === id);
-    if (index === -1) return null;
-    
-    this.appointments[index] = { ...this.appointments[index], ...appointment };
-    return this.appointments[index];
+  async getEssaysByStudent(studentName: string): Promise<Essay[]> {
+    return Array.from(this.essays.values())
+      .filter(essay => essay.studentName.toLowerCase() === studentName.toLowerCase())
+      .sort((a, b) => new Date(b.uploadDate!).getTime() - new Date(a.uploadDate!).getTime());
   }
 
-  // Essay Submissions
-  async createEssaySubmission(submission: Omit<EssaySubmission, 'id' | 'submittedAt'>): Promise<EssaySubmission> {
-    const newSubmission: EssaySubmission = {
-      ...submission,
-      id: `essay-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      submittedAt: new Date()
+  async updateEssayStatus(id: string, status: string): Promise<Essay | undefined> {
+    const essay = this.essays.get(id);
+    if (essay) {
+      essay.status = status;
+      this.essays.set(id, essay);
+      return essay;
+    }
+    return undefined;
+  }
+
+  // Contact message methods
+  async createContactMessage(insertMessage: InsertContactMessage): Promise<ContactMessage> {
+    const id = randomUUID();
+    const message: ContactMessage = {
+      ...insertMessage,
+      id,
+      createdAt: new Date(),
+      responded: false,
     };
-    this.essaySubmissions.push(newSubmission);
-    return newSubmission;
+    this.contactMessages.set(id, message);
+    return message;
   }
 
-  async getEssaySubmissions(): Promise<EssaySubmission[]> {
-    return [...this.essaySubmissions];
+  async getContactMessages(): Promise<ContactMessage[]> {
+    return Array.from(this.contactMessages.values()).sort(
+      (a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime()
+    );
   }
 
-  async getEssaySubmissionById(id: string): Promise<EssaySubmission | null> {
-    return this.essaySubmissions.find(sub => sub.id === id) || null;
-  }
-
-  async updateEssaySubmission(id: string, submission: Partial<EssaySubmission>): Promise<EssaySubmission | null> {
-    const index = this.essaySubmissions.findIndex(sub => sub.id === id);
-    if (index === -1) return null;
-    
-    this.essaySubmissions[index] = { ...this.essaySubmissions[index], ...submission };
-    return this.essaySubmissions[index];
-  }
-
-  // Payments
-  async createPayment(payment: Omit<Payment, 'id' | 'createdAt'>): Promise<Payment> {
-    const newPayment: Payment = {
-      ...payment,
-      id: `pay-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      createdAt: new Date()
+  // Payment methods
+  async createPayment(insertPayment: InsertPayment): Promise<Payment> {
+    const id = randomUUID();
+    const payment: Payment = {
+      ...insertPayment,
+      id,
+      createdAt: new Date(),
+      stripePaymentIntentId: insertPayment.stripePaymentIntentId || null,
     };
-    this.payments.push(newPayment);
-    return newPayment;
+    this.payments.set(id, payment);
+    return payment;
   }
 
   async getPayments(): Promise<Payment[]> {
-    return [...this.payments];
+    return Array.from(this.payments.values()).sort(
+      (a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime()
+    );
   }
 
-  async getPaymentByAppointmentId(appointmentId: string): Promise<Payment | null> {
-    return this.payments.find(pay => pay.appointmentId === appointmentId) || null;
-  }
-
-  // Available Slots
-  async createAvailableSlot(slot: Omit<AvailableSlot, 'id'>): Promise<AvailableSlot> {
-    const newSlot: AvailableSlot = {
-      ...slot,
-      id: `slot-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
-    };
-    this.availableSlots.push(newSlot);
-    return newSlot;
-  }
-
-  async getAvailableSlots(): Promise<AvailableSlot[]> {
-    return [...this.availableSlots];
-  }
-
-  async updateAvailableSlot(id: string, slot: Partial<AvailableSlot>): Promise<AvailableSlot | null> {
-    const index = this.availableSlots.findIndex(s => s.id === id);
-    if (index === -1) return null;
-    
-    this.availableSlots[index] = { ...this.availableSlots[index], ...slot };
-    return this.availableSlots[index];
-  }
-
-  async deleteAvailableSlot(id: string): Promise<boolean> {
-    const index = this.availableSlots.findIndex(s => s.id === id);
-    if (index === -1) return false;
-    
-    this.availableSlots.splice(index, 1);
-    return true;
+  async updatePaymentStatus(id: string, status: string, stripePaymentIntentId?: string): Promise<Payment | undefined> {
+    const payment = this.payments.get(id);
+    if (payment) {
+      payment.status = status;
+      if (stripePaymentIntentId) {
+        payment.stripePaymentIntentId = stripePaymentIntentId;
+      }
+      this.payments.set(id, payment);
+      return payment;
+    }
+    return undefined;
   }
 }
+
+export const storage = new MemStorage();

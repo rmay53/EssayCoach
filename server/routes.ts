@@ -1,122 +1,151 @@
-import { Router } from 'express';
-import { z } from 'zod';
-import { IStorage } from './storage';
-import { appointmentInsertSchema, essaySubmissionInsertSchema, availableSlotInsertSchema } from '../shared/schema';
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import multer from "multer";
+import path from "path";
+import { storage } from "./storage";
+import { 
+  insertConsultationSchema, 
+  insertEssaySchema, 
+  insertContactMessageSchema,
+  insertPaymentSchema 
+} from "@shared/schema";
+import { z } from "zod";
 
-export function createRoutes(storage: IStorage) {
-  const router = Router();
-
-  // Get available time slots
-  router.get('/api/available-slots', async (req, res) => {
-    try {
-      const slots = await storage.getAvailableSlots();
-      res.json(slots);
-    } catch (error) {
-      res.status(500).json({ error: 'Failed to fetch available slots' });
+// Configure multer for file uploads
+const upload = multer({
+  dest: 'uploads/',
+  limits: {
+    fileSize: 10 * 1024 * 1024, // 10MB limit
+  },
+  fileFilter: (req: any, file: any, cb: any) => {
+    const allowedTypes = ['.doc', '.docx', '.pdf', '.txt'];
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (allowedTypes.includes(ext)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid file type. Only DOC, DOCX, PDF, and TXT files are allowed.'));
     }
-  });
+  },
+});
 
-  // Book an appointment
-  router.post('/api/appointments', async (req, res) => {
+export async function registerRoutes(app: Express): Promise<Server> {
+  
+  // Consultation booking
+  app.post("/api/consultations", async (req, res) => {
     try {
-      const validatedData = appointmentInsertSchema.parse(req.body);
-      const appointment = await storage.createAppointment({
-        ...validatedData,
-        status: 'scheduled'
-      });
-
-      // Mark the slot as booked
-      const slots = await storage.getAvailableSlots();
-      const slot = slots.find(s => s.date === appointment.date && s.time === appointment.time);
-      if (slot) {
-        await storage.updateAvailableSlot(slot.id, { 
-          isBooked: true, 
-          appointmentId: appointment.id 
-        });
-      }
-
-      res.json(appointment);
-    } catch (error) {
+      const validatedData = insertConsultationSchema.parse(req.body);
+      const consultation = await storage.createConsultation(validatedData);
+      res.json(consultation);
+    } catch (error: any) {
       if (error instanceof z.ZodError) {
-        res.status(400).json({ error: error.errors });
+        res.status(400).json({ message: "Validation error", errors: error.errors });
       } else {
-        res.status(500).json({ error: 'Failed to create appointment' });
+        res.status(500).json({ message: "Error creating consultation: " + error.message });
       }
     }
   });
 
-  // Get appointments
-  router.get('/api/appointments', async (req, res) => {
+  // Get all consultations
+  app.get("/api/consultations", async (req, res) => {
     try {
-      const appointments = await storage.getAppointments();
-      res.json(appointments);
-    } catch (error) {
-      res.status(500).json({ error: 'Failed to fetch appointments' });
+      const consultations = await storage.getConsultations();
+      res.json(consultations);
+    } catch (error: any) {
+      res.status(500).json({ message: "Error fetching consultations: " + error.message });
     }
   });
 
-  // Submit essay for review
-  router.post('/api/essay-submissions', async (req, res) => {
+  // Essay upload
+  app.post("/api/essays", upload.single('essayFile'), async (req: any, res) => {
     try {
-      const validatedData = essaySubmissionInsertSchema.parse(req.body);
-      const submission = await storage.createEssaySubmission({
-        ...validatedData,
-        status: 'submitted'
-      });
-      res.json(submission);
-    } catch (error) {
+      if (!req.file) {
+        return res.status(400).json({ message: "No file uploaded" });
+      }
+
+      const essayData = {
+        studentName: req.body.studentName,
+        essayType: req.body.essayType,
+        prompt: req.body.prompt,
+        wordLimit: req.body.wordLimit ? parseInt(req.body.wordLimit) : null,
+        dueDate: req.body.dueDate || null,
+        additionalNotes: req.body.additionalNotes || null,
+        fileName: req.file.originalname,
+        fileSize: req.file.size,
+      };
+
+      const validatedData = insertEssaySchema.parse(essayData);
+      const essay = await storage.createEssay(validatedData);
+      res.json(essay);
+    } catch (error: any) {
       if (error instanceof z.ZodError) {
-        res.status(400).json({ error: error.errors });
+        res.status(400).json({ message: "Validation error", errors: error.errors });
       } else {
-        res.status(500).json({ error: 'Failed to submit essay' });
+        res.status(500).json({ message: "Error uploading essay: " + error.message });
       }
     }
   });
 
-  // Get essay submissions
-  router.get('/api/essay-submissions', async (req, res) => {
+  // Get essays by student
+  app.get("/api/essays/:studentName", async (req, res) => {
     try {
-      const submissions = await storage.getEssaySubmissions();
-      res.json(submissions);
-    } catch (error) {
-      res.status(500).json({ error: 'Failed to fetch essay submissions' });
+      const { studentName } = req.params;
+      const essays = await storage.getEssaysByStudent(studentName);
+      res.json(essays);
+    } catch (error: any) {
+      res.status(500).json({ message: "Error fetching essays: " + error.message });
     }
   });
 
-  // Process payment
-  router.post('/api/payments', async (req, res) => {
+  // Get all essays
+  app.get("/api/essays", async (req, res) => {
     try {
-      const { appointmentId, amount, paymentMethod } = req.body;
-      
-      // Simulate payment processing
-      const payment = await storage.createPayment({
-        appointmentId,
+      const essays = await storage.getEssays();
+      res.json(essays);
+    } catch (error: any) {
+      res.status(500).json({ message: "Error fetching essays: " + error.message });
+    }
+  });
+
+  // Contact form submission
+  app.post("/api/contact", async (req, res) => {
+    try {
+      const validatedData = insertContactMessageSchema.parse(req.body);
+      const message = await storage.createContactMessage(validatedData);
+      res.json(message);
+    } catch (error: any) {
+      if (error instanceof z.ZodError) {
+        res.status(400).json({ message: "Validation error", errors: error.errors });
+      } else {
+        res.status(500).json({ message: "Error sending message: " + error.message });
+      }
+    }
+  });
+
+  // Simple payment placeholder (to be replaced with Stripe later)
+  app.post("/api/create-payment-intent", async (req, res) => {
+    try {
+      const { email } = req.body;
+      const amount = 40000; // $400.00 in cents
+
+      // Create payment record
+      const paymentData = {
+        email,
         amount,
-        paymentMethod,
-        status: 'completed',
-        transactionId: `txn_${Date.now()}`
+        status: "pending",
+      };
+      
+      const payment = await storage.createPayment(paymentData);
+
+      // Return placeholder for now
+      res.json({ 
+        clientSecret: "placeholder_client_secret",
+        paymentId: payment.id 
       });
-
-      res.json(payment);
-    } catch (error) {
-      res.status(500).json({ error: 'Failed to process payment' });
+    } catch (error: any) {
+      res.status(500).json({ message: "Error creating payment intent: " + error.message });
     }
   });
 
-  // Admin: Add available slots
-  router.post('/api/admin/available-slots', async (req, res) => {
-    try {
-      const validatedData = availableSlotInsertSchema.parse(req.body);
-      const slot = await storage.createAvailableSlot(validatedData);
-      res.json(slot);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ error: error.errors });
-      } else {
-        res.status(500).json({ error: 'Failed to create slot' });
-      }
-    }
-  });
-
-  return router;
+  const httpServer = createServer(app);
+  return httpServer;
 }
