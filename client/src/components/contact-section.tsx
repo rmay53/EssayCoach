@@ -65,25 +65,11 @@ export default function ContactSection() {
         
         <div className="grid md:grid-cols-2 gap-12">
           <div>
-            <div className="w-full h-64 md:h-80 bg-gradient-to-br from-green-50 to-green-100 rounded-lg shadow-lg flex items-center justify-center">
-              {/* Adult working with high school student */}
-              <svg width="300" height="200" viewBox="0 0 300 200" className="text-green-700">
-                {/* Desk/table */}
-                <rect x="70" y="120" width="160" height="50" fill="currentColor" opacity="0.2" rx="5" />
-                {/* Adult mentor (Elizabeth) - larger, more professional */}
-                <circle cx="180" cy="75" r="24" fill="currentColor" opacity="0.8" />
-                <rect x="158" y="92" width="44" height="55" fill="currentColor" opacity="0.8" rx="22" />
-                {/* High school student - younger appearance */}
-                <circle cx="120" cy="80" r="18" fill="currentColor" opacity="0.6" />
-                <rect x="105" y="95" width="30" height="45" fill="currentColor" opacity="0.6" rx="15" />
-                {/* Laptop/materials on desk */}
-                <rect x="130" y="130" width="50" height="30" fill="white" stroke="currentColor" strokeWidth="1" rx="2" />
-                <rect x="135" y="135" width="40" height="20" fill="currentColor" opacity="0.3" rx="1" />
-                {/* Papers/notes */}
-                <rect x="190" y="135" width="25" height="20" fill="white" stroke="currentColor" strokeWidth="1" rx="1" />
-                <text x="150" y="185" textAnchor="middle" className="text-xs fill-current">Mentoring Students</text>
-              </svg>
-            </div>
+            <img 
+              src="/attached_assets/514338566_10239198241838132_1395442121224763527_n_1755740537041.jpg"
+              alt="Elizabeth May - Professional College Essay Consultant" 
+              className="w-full h-64 md:h-80 object-cover rounded-lg shadow-lg"
+            />
           </div>
           
           <div>
