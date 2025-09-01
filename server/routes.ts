@@ -13,6 +13,12 @@ import { z } from "zod";
 import session from "express-session";
 import bcrypt from "bcrypt";
 
+declare module "express-session" {
+  interface SessionData {
+    userId?: string;
+  }
+}
+
 // Configure multer for file uploads
 const upload = multer({
   dest: 'uploads/',

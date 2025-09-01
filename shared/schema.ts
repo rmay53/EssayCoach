@@ -118,6 +118,7 @@ export const insertUserSchema = createInsertSchema(users).pick({
   email: true,
   firstName: true,
   lastName: true,
+  role: true,
 });
 
 export const insertProgressStepSchema = createInsertSchema(progressSteps).omit({
