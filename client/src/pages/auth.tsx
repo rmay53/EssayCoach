@@ -64,7 +64,7 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
           title: 'Welcome back!',
           description: 'You have successfully logged in.',
         });
-        onAuthSuccess(result.user);
+        onAuthSuccess(result);
       } else {
         toast({
           title: 'Login failed',
@@ -94,7 +94,7 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
           title: 'Account created!',
           description: 'Welcome to Elizabeth May College Essay Consulting.',
         });
-        onAuthSuccess(result.user);
+        onAuthSuccess(result);
       } else {
         toast({
           title: 'Registration failed',
