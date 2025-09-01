@@ -23,7 +23,7 @@ export default function Navigation() {
           </div>
           
           {/* Desktop Navigation */}
-          <div className="hidden md:flex space-x-8 text-sm">
+          <div className="hidden md:flex items-center space-x-8 text-sm">
             <button 
               onClick={() => scrollToSection('about')}
               className="hover:text-accent transition-colors"
@@ -54,6 +54,11 @@ export default function Navigation() {
             >
               Contact
             </button>
+            <Button size="sm" variant="outline" asChild>
+              <a href="/auth" data-testid="link-student-portal">
+                Student Portal
+              </a>
+            </Button>
           </div>
 
           {/* Mobile Menu Button */}
@@ -100,6 +105,13 @@ export default function Navigation() {
             >
               Contact
             </button>
+            <a 
+              href="/auth"
+              className="block w-full text-left py-2 hover:text-accent transition-colors"
+              onClick={() => setIsOpen(false)}
+            >
+              Student Portal
+            </a>
           </div>
         )}
       </div>

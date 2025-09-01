@@ -7,6 +7,10 @@ export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
+  email: text("email"),
+  firstName: text("first_name"),
+  lastName: text("last_name"),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
 export const consultations = pgTable("consultations", {
@@ -24,6 +28,7 @@ export const consultations = pgTable("consultations", {
 
 export const essays = pgTable("essays", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id),
   studentName: text("student_name").notNull(),
   essayType: text("essay_type").notNull(), // 'common-app', 'supplemental', 'scholarship', 'other'
   prompt: text("prompt").notNull(),
@@ -34,6 +39,18 @@ export const essays = pgTable("essays", {
   fileSize: integer("file_size").notNull(),
   uploadDate: timestamp("upload_date").defaultNow(),
   status: text("status").notNull().default("submitted"), // 'submitted', 'under-review', 'feedback-ready', 'completed'
+  feedbackNotes: text("feedback_notes"),
+  lastUpdated: timestamp("last_updated").defaultNow(),
+});
+
+// Progress tracking table for student submissions
+export const progressSteps = pgTable("progress_steps", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  essayId: varchar("essay_id").references(() => essays.id).notNull(),
+  step: text("step").notNull(), // 'initial_review', 'feedback_provided', 'revision_submitted', 'final_approval'
+  description: text("description").notNull(),
+  completedAt: timestamp("completed_at").defaultNow(),
+  isActive: boolean("is_active").default(true),
 });
 
 export const contactMessages = pgTable("contact_messages", {
@@ -97,4 +114,15 @@ export type InsertUser = z.infer<typeof insertUserSchema>;
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
+  email: true,
+  firstName: true,
+  lastName: true,
 });
+
+export const insertProgressStepSchema = createInsertSchema(progressSteps).omit({
+  id: true,
+  completedAt: true,
+});
+
+export type InsertProgressStep = z.infer<typeof insertProgressStepSchema>;
+export type ProgressStep = typeof progressSteps.$inferSelect;

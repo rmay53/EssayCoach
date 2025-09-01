@@ -8,7 +8,9 @@ import {
   type ContactMessage,
   type InsertContactMessage,
   type Payment,
-  type InsertPayment
+  type InsertPayment,
+  type ProgressStep,
+  type InsertProgressStep
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 
@@ -29,7 +31,14 @@ export interface IStorage {
   getEssays(): Promise<Essay[]>;
   getEssayById(id: string): Promise<Essay | undefined>;
   getEssaysByStudent(studentName: string): Promise<Essay[]>;
+  getEssaysByUserId(userId: string): Promise<Essay[]>;
   updateEssayStatus(id: string, status: string): Promise<Essay | undefined>;
+  updateEssayFeedback(id: string, feedbackNotes: string): Promise<Essay | undefined>;
+  
+  // Progress tracking methods
+  createProgressStep(step: InsertProgressStep): Promise<ProgressStep>;
+  getProgressStepsByEssayId(essayId: string): Promise<ProgressStep[]>;
+  updateProgressStepStatus(stepId: string, isActive: boolean): Promise<ProgressStep | undefined>;
   
   // Contact message methods
   createContactMessage(message: InsertContactMessage): Promise<ContactMessage>;
@@ -47,12 +56,14 @@ export class MemStorage implements IStorage {
   private essays: Map<string, Essay>;
   private contactMessages: Map<string, ContactMessage>;
   private payments: Map<string, Payment>;
+  private progressSteps: Map<string, ProgressStep>;
 
   constructor() {
     this.users = new Map();
     this.consultations = new Map();
     this.essays = new Map();
     this.contactMessages = new Map();
+    this.progressSteps = new Map();
     this.payments = new Map();
   }
 
@@ -118,6 +129,8 @@ export class MemStorage implements IStorage {
       wordLimit: insertEssay.wordLimit || null,
       dueDate: insertEssay.dueDate || null,
       additionalNotes: insertEssay.additionalNotes || null,
+      feedbackNotes: null,
+      lastUpdated: new Date(),
     };
     this.essays.set(id, essay);
     return essay;
@@ -139,12 +152,59 @@ export class MemStorage implements IStorage {
       .sort((a, b) => new Date(b.uploadDate!).getTime() - new Date(a.uploadDate!).getTime());
   }
 
+  async getEssaysByUserId(userId: string): Promise<Essay[]> {
+    return Array.from(this.essays.values())
+      .filter(essay => essay.userId === userId)
+      .sort((a, b) => new Date(b.uploadDate!).getTime() - new Date(a.uploadDate!).getTime());
+  }
+
   async updateEssayStatus(id: string, status: string): Promise<Essay | undefined> {
     const essay = this.essays.get(id);
     if (essay) {
       essay.status = status;
+      essay.lastUpdated = new Date();
       this.essays.set(id, essay);
       return essay;
+    }
+    return undefined;
+  }
+
+  async updateEssayFeedback(id: string, feedbackNotes: string): Promise<Essay | undefined> {
+    const essay = this.essays.get(id);
+    if (essay) {
+      essay.feedbackNotes = feedbackNotes;
+      essay.lastUpdated = new Date();
+      this.essays.set(id, essay);
+      return essay;
+    }
+    return undefined;
+  }
+
+  // Progress tracking methods
+  async createProgressStep(insertStep: InsertProgressStep): Promise<ProgressStep> {
+    const id = randomUUID();
+    const step: ProgressStep = {
+      ...insertStep,
+      id,
+      completedAt: new Date(),
+      isActive: true,
+    };
+    this.progressSteps.set(id, step);
+    return step;
+  }
+
+  async getProgressStepsByEssayId(essayId: string): Promise<ProgressStep[]> {
+    return Array.from(this.progressSteps.values())
+      .filter(step => step.essayId === essayId)
+      .sort((a, b) => new Date(b.completedAt!).getTime() - new Date(a.completedAt!).getTime());
+  }
+
+  async updateProgressStepStatus(stepId: string, isActive: boolean): Promise<ProgressStep | undefined> {
+    const step = this.progressSteps.get(stepId);
+    if (step) {
+      step.isActive = isActive;
+      this.progressSteps.set(stepId, step);
+      return step;
     }
     return undefined;
   }

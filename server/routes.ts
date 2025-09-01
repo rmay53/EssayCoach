@@ -10,6 +10,8 @@ import {
   insertPaymentSchema 
 } from "@shared/schema";
 import { z } from "zod";
+import session from "express-session";
+import bcrypt from "bcrypt";
 
 // Configure multer for file uploads
 const upload = multer({
@@ -29,6 +31,26 @@ const upload = multer({
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Session middleware for authentication
+  app.use(session({
+    secret: process.env.SESSION_SECRET || 'college-essay-secret-key',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      secure: false, // Set to true in production with HTTPS
+      httpOnly: true,
+      maxAge: 24 * 60 * 60 * 1000 // 24 hours
+    }
+  }));
+
+  // Authentication middleware
+  const requireAuth = (req: any, res: any, next: any) => {
+    if (req.session?.userId) {
+      next();
+    } else {
+      res.status(401).json({ message: "Authentication required" });
+    }
+  };
   
   // Consultation booking
   app.post("/api/consultations", async (req, res) => {
@@ -118,6 +140,161 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } else {
         res.status(500).json({ message: "Error sending message: " + error.message });
       }
+    }
+  });
+
+  // Authentication routes
+  app.post("/api/auth/register", async (req, res) => {
+    try {
+      const { username, password, email, firstName, lastName } = req.body;
+
+      // Check if user already exists
+      const existingUser = await storage.getUserByUsername(username);
+      if (existingUser) {
+        return res.status(400).json({ message: "Username already exists" });
+      }
+
+      // Hash password
+      const hashedPassword = await bcrypt.hash(password, 10);
+
+      // Create user
+      const userData = {
+        username,
+        password: hashedPassword,
+        email: email || null,
+        firstName: firstName || null,
+        lastName: lastName || null,
+      };
+
+      const user = await storage.createUser(userData);
+      req.session.userId = user.id;
+
+      // Return user without password
+      const { password: _, ...userWithoutPassword } = user;
+      res.json({ user: userWithoutPassword });
+    } catch (error: any) {
+      res.status(500).json({ message: "Error creating user: " + error.message });
+    }
+  });
+
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { username, password } = req.body;
+
+      const user = await storage.getUserByUsername(username);
+      if (!user) {
+        return res.status(401).json({ message: "Invalid credentials" });
+      }
+
+      const isValidPassword = await bcrypt.compare(password, user.password);
+      if (!isValidPassword) {
+        return res.status(401).json({ message: "Invalid credentials" });
+      }
+
+      req.session.userId = user.id;
+
+      // Return user without password
+      const { password: _, ...userWithoutPassword } = user;
+      res.json({ user: userWithoutPassword });
+    } catch (error: any) {
+      res.status(500).json({ message: "Error logging in: " + error.message });
+    }
+  });
+
+  app.post("/api/auth/logout", (req: any, res) => {
+    req.session.destroy((err: any) => {
+      if (err) {
+        return res.status(500).json({ message: "Error logging out" });
+      }
+      res.json({ message: "Logged out successfully" });
+    });
+  });
+
+  app.get("/api/auth/me", requireAuth, async (req: any, res) => {
+    try {
+      const user = await storage.getUser(req.session.userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      // Return user without password
+      const { password: _, ...userWithoutPassword } = user;
+      res.json({ user: userWithoutPassword });
+    } catch (error: any) {
+      res.status(500).json({ message: "Error fetching user: " + error.message });
+    }
+  });
+
+  // Student essay upload (authenticated)
+  app.post("/api/student/essays", upload.single('essayFile'), requireAuth, async (req: any, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ message: "No file uploaded" });
+      }
+
+      const user = await storage.getUser(req.session.userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      const essayData = {
+        userId: user.id,
+        studentName: `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.username,
+        essayType: req.body.essayType,
+        prompt: req.body.prompt,
+        wordLimit: req.body.wordLimit ? parseInt(req.body.wordLimit) : null,
+        dueDate: req.body.dueDate || null,
+        additionalNotes: req.body.additionalNotes || null,
+        fileName: req.file.originalname,
+        fileSize: req.file.size,
+      };
+
+      const validatedData = insertEssaySchema.parse(essayData);
+      const essay = await storage.createEssay(validatedData);
+
+      // Create initial progress step
+      const progressStep = await storage.createProgressStep({
+        essayId: essay.id,
+        step: 'initial_submission',
+        description: 'Essay submitted for review',
+        isActive: true,
+      });
+
+      res.json({ essay, initialProgress: progressStep });
+    } catch (error: any) {
+      if (error instanceof z.ZodError) {
+        res.status(400).json({ message: "Validation error", errors: error.errors });
+      } else {
+        res.status(500).json({ message: "Error creating essay: " + error.message });
+      }
+    }
+  });
+
+  // Get student's essays
+  app.get("/api/student/essays", requireAuth, async (req: any, res) => {
+    try {
+      const essays = await storage.getEssaysByUserId(req.session.userId);
+      res.json(essays);
+    } catch (error: any) {
+      res.status(500).json({ message: "Error fetching essays: " + error.message });
+    }
+  });
+
+  // Get progress for an essay
+  app.get("/api/student/essays/:essayId/progress", requireAuth, async (req: any, res) => {
+    try {
+      const { essayId } = req.params;
+      
+      // Verify the essay belongs to the user
+      const essay = await storage.getEssayById(essayId);
+      if (!essay || essay.userId !== req.session.userId) {
+        return res.status(404).json({ message: "Essay not found" });
+      }
+
+      const progress = await storage.getProgressStepsByEssayId(essayId);
+      res.json(progress);
+    } catch (error: any) {
+      res.status(500).json({ message: "Error fetching progress: " + error.message });
     }
   });
 
