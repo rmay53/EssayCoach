@@ -8,6 +8,7 @@ import NotFound from "@/pages/not-found";
 import Home from "@/pages/home";
 import AuthPage from "@/pages/auth";
 import StudentDashboard from "@/pages/student-dashboard";
+import AdminDashboard from "@/pages/admin-dashboard";
 import Checkout from "@/pages/checkout";
 
 function Router() {
@@ -29,13 +30,26 @@ function Router() {
       <Route path="/auth">
         {!isAuthenticated ? (
           <AuthPage onAuthSuccess={setUser} />
+        ) : user?.role === 'admin' ? (
+          <AdminDashboard user={user!} onLogout={logout} />
         ) : (
           <StudentDashboard user={user!} onLogout={logout} />
         )}
       </Route>
       <Route path="/dashboard">
         {isAuthenticated ? (
-          <StudentDashboard user={user!} onLogout={logout} />
+          user?.role === 'admin' ? (
+            <AdminDashboard user={user!} onLogout={logout} />
+          ) : (
+            <StudentDashboard user={user!} onLogout={logout} />
+          )
+        ) : (
+          <AuthPage onAuthSuccess={setUser} />
+        )}
+      </Route>
+      <Route path="/admin">
+        {isAuthenticated && user?.role === 'admin' ? (
+          <AdminDashboard user={user!} onLogout={logout} />
         ) : (
           <AuthPage onAuthSuccess={setUser} />
         )}

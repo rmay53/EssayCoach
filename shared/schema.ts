@@ -10,6 +10,7 @@ export const users = pgTable("users", {
   email: text("email"),
   firstName: text("first_name"),
   lastName: text("last_name"),
+  role: text("role").notNull().default("student"), // 'student' or 'admin'
   createdAt: timestamp("created_at").defaultNow(),
 });
 

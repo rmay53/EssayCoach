@@ -51,6 +51,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(401).json({ message: "Authentication required" });
     }
   };
+
+  const requireAdmin = async (req: any, res: any, next: any) => {
+    if (!req.session?.userId) {
+      return res.status(401).json({ message: "Authentication required" });
+    }
+    
+    const user = await storage.getUser(req.session.userId);
+    if (!user || user.role !== 'admin') {
+      return res.status(403).json({ message: "Admin access required" });
+    }
+    
+    req.user = user;
+    next();
+  };
   
   // Consultation booking
   app.post("/api/consultations", async (req, res) => {
@@ -164,6 +178,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         email: email || null,
         firstName: firstName || null,
         lastName: lastName || null,
+        role: username === 'elizabeth' ? 'admin' : 'student', // Make 'elizabeth' admin by default
       };
 
       const user = await storage.createUser(userData);
@@ -295,6 +310,73 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(progress);
     } catch (error: any) {
       res.status(500).json({ message: "Error fetching progress: " + error.message });
+    }
+  });
+
+  // Admin routes
+  app.get("/api/admin/essays", requireAdmin, async (req: any, res) => {
+    try {
+      const essays = await storage.getEssays();
+      res.json(essays);
+    } catch (error: any) {
+      res.status(500).json({ message: "Error fetching essays: " + error.message });
+    }
+  });
+
+  app.get("/api/admin/students", requireAdmin, async (req: any, res) => {
+    try {
+      const users = await storage.getAllUsers();
+      const students = users.filter(user => user.role === 'student').map(user => {
+        const { password, ...userWithoutPassword } = user;
+        return userWithoutPassword;
+      });
+      res.json(students);
+    } catch (error: any) {
+      res.status(500).json({ message: "Error fetching students: " + error.message });
+    }
+  });
+
+  app.put("/api/admin/essays/:essayId", requireAdmin, async (req: any, res) => {
+    try {
+      const { essayId } = req.params;
+      const { status, feedbackNotes } = req.body;
+
+      let essay = await storage.getEssayById(essayId);
+      if (!essay) {
+        return res.status(404).json({ message: "Essay not found" });
+      }
+
+      // Update status if provided
+      if (status && status !== essay.status) {
+        essay = await storage.updateEssayStatus(essayId, status);
+        
+        // Create progress step for status change
+        await storage.createProgressStep({
+          essayId: essayId,
+          step: `status_${status}`,
+          description: `Essay status updated to: ${status.replace('-', ' ')}`,
+          isActive: true,
+        });
+      }
+
+      // Update feedback if provided
+      if (feedbackNotes !== undefined) {
+        essay = await storage.updateEssayFeedback(essayId, feedbackNotes);
+        
+        if (feedbackNotes.trim()) {
+          // Create progress step for feedback
+          await storage.createProgressStep({
+            essayId: essayId,
+            step: 'feedback_provided',
+            description: 'Feedback provided by Elizabeth',
+            isActive: true,
+          });
+        }
+      }
+
+      res.json({ essay });
+    } catch (error: any) {
+      res.status(500).json({ message: "Error updating essay: " + error.message });
     }
   });
 
