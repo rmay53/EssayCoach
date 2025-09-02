@@ -10,6 +10,20 @@ The application handles the complete workflow from initial consultation booking 
 
 Preferred communication style: Simple, everyday language.
 
+## Test Accounts
+
+**Admin Account (Elizabeth):**
+- Username: `admin`
+- Password: `admin123`
+- Role: Administrator
+- Access: Admin dashboard with scheduling, essay management, and student oversight
+
+**Student Account:**
+- Username: `teststudent` 
+- Password: `password123`
+- Role: Student
+- Access: Student dashboard with essay submission and consultation booking
+
 ## System Architecture
 
 ### Frontend Architecture

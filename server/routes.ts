@@ -185,10 +185,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         email: email || null,
         firstName: firstName || null,
         lastName: lastName || null,
-        role: username === 'elizabeth' ? 'admin' : 'student', // Make 'elizabeth' admin by default
+        role: (username === 'elizabeth' || username === 'elizabeth2' || username === 'admin') ? 'admin' : 'student', // Make specific usernames admin by default
       };
 
       const user = await storage.createUser(userData);
+      
+      // Update admin role if needed (fix for existing accounts)
+      if (username === 'elizabeth' || username === 'elizabeth2' || username === 'admin') {
+        await storage.updateUserRole(user.id, 'admin');
+        user.role = 'admin';
+      }
+      
       req.session.userId = user.id;
 
       // Return user without password
@@ -213,6 +220,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ message: "Invalid credentials" });
       }
 
+      // Update admin role if needed (fix for existing accounts)
+      if (user.username === 'elizabeth' || user.username === 'elizabeth2' || user.username === 'admin') {
+        await storage.updateUserRole(user.id, 'admin');
+        user.role = 'admin';
+      }
+      
       req.session.userId = user.id;
 
       // Return user without password

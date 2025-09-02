@@ -58,6 +58,9 @@ export interface IStorage {
   getAvailableSlotsForBooking(): Promise<AvailableSlot[]>; // Only unbooked slots
   deleteAvailableSlot(id: string): Promise<boolean>;
   bookSlot(slotId: string, consultationId: string): Promise<AvailableSlot | undefined>;
+
+  // User role management
+  updateUserRole(id: string, role: string): Promise<User | undefined>;
 }
 
 export class MemStorage implements IStorage {
@@ -88,6 +91,16 @@ export class MemStorage implements IStorage {
     return Array.from(this.users.values()).find(
       (user) => user.username === username,
     );
+  }
+
+  async updateUserRole(id: string, role: string): Promise<User | undefined> {
+    const user = this.users.get(id);
+    if (user) {
+      user.role = role;
+      this.users.set(id, user);
+      return user;
+    }
+    return undefined;
   }
 
   async getAllUsers(): Promise<User[]> {
