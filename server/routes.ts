@@ -3,12 +3,14 @@ import { createServer, type Server } from "http";
 import multer from "multer";
 import path from "path";
 import { storage } from "./storage";
+import { emailService } from "./emailService";
 import { 
   insertConsultationSchema, 
   insertEssaySchema, 
   insertContactMessageSchema,
   insertPaymentSchema,
-  insertAvailableSlotSchema 
+  insertAvailableSlotSchema,
+  insertNotificationSchema 
 } from "@shared/schema";
 import { z } from "zod";
 import session from "express-session";
@@ -78,6 +80,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const validatedData = insertConsultationSchema.parse(req.body);
       const consultation = await storage.createConsultation(validatedData);
+
+      // Create in-app notification for Elizabeth
+      const notificationData = {
+        type: 'consultation_scheduled',
+        title: 'New Consultation Scheduled',
+        message: `${validatedData.studentName} has scheduled a consultation for ${new Date(validatedData.scheduledDate + 'T00:00:00').toLocaleDateString('en-US', {
+          weekday: 'long',
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric'
+        })} at ${new Date(`2024-01-01T${validatedData.scheduledTime}`).toLocaleTimeString('en-US', {
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true
+        })}`,
+        relatedId: consultation.id,
+      };
+
+      await storage.createNotification(notificationData);
+
+      // Send email notification (if configured)
+      try {
+        await emailService.sendConsultationNotification({
+          studentName: validatedData.studentName,
+          parentName: validatedData.parentName,
+          email: validatedData.email,
+          phone: validatedData.phone,
+          sessionType: validatedData.sessionType,
+          scheduledDate: validatedData.scheduledDate,
+          scheduledTime: validatedData.scheduledTime,
+        });
+      } catch (emailError) {
+        console.log('Email notification failed, but consultation was created successfully');
+      }
+
       res.json(consultation);
     } catch (error: any) {
       if (error instanceof z.ZodError) {
@@ -441,6 +478,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(slots);
     } catch (error: any) {
       res.status(500).json({ message: "Error fetching available slots: " + error.message });
+    }
+  });
+
+  // Admin notification routes
+  app.get("/api/admin/notifications", requireAdmin, async (req: any, res) => {
+    try {
+      const notifications = await storage.getNotifications();
+      res.json(notifications);
+    } catch (error: any) {
+      res.status(500).json({ message: "Error fetching notifications: " + error.message });
+    }
+  });
+
+  app.get("/api/admin/notifications/unread", requireAdmin, async (req: any, res) => {
+    try {
+      const notifications = await storage.getUnreadNotifications();
+      res.json(notifications);
+    } catch (error: any) {
+      res.status(500).json({ message: "Error fetching unread notifications: " + error.message });
+    }
+  });
+
+  app.put("/api/admin/notifications/:id/read", requireAdmin, async (req: any, res) => {
+    try {
+      const { id } = req.params;
+      const notification = await storage.markNotificationAsRead(id);
+      if (notification) {
+        res.json(notification);
+      } else {
+        res.status(404).json({ message: "Notification not found" });
+      }
+    } catch (error: any) {
+      res.status(500).json({ message: "Error marking notification as read: " + error.message });
+    }
+  });
+
+  app.put("/api/admin/notifications/read-all", requireAdmin, async (req: any, res) => {
+    try {
+      await storage.markAllNotificationsAsRead();
+      res.json({ message: "All notifications marked as read" });
+    } catch (error: any) {
+      res.status(500).json({ message: "Error marking all notifications as read: " + error.message });
     }
   });
 

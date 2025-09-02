@@ -12,7 +12,9 @@ import {
   type ProgressStep,
   type InsertProgressStep,
   type AvailableSlot,
-  type InsertAvailableSlot
+  type InsertAvailableSlot,
+  type Notification,
+  type InsertNotification
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 
@@ -61,6 +63,13 @@ export interface IStorage {
 
   // User role management
   updateUserRole(id: string, role: string): Promise<User | undefined>;
+
+  // Notification methods
+  createNotification(notification: InsertNotification): Promise<Notification>;
+  getNotifications(): Promise<Notification[]>;
+  getUnreadNotifications(): Promise<Notification[]>;
+  markNotificationAsRead(id: string): Promise<Notification | undefined>;
+  markAllNotificationsAsRead(): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -71,6 +80,7 @@ export class MemStorage implements IStorage {
   private payments: Map<string, Payment>;
   private progressSteps: Map<string, ProgressStep>;
   private availableSlots: Map<string, AvailableSlot>;
+  private notifications: Map<string, Notification>;
 
   constructor() {
     this.users = new Map();
@@ -80,6 +90,7 @@ export class MemStorage implements IStorage {
     this.progressSteps = new Map();
     this.payments = new Map();
     this.availableSlots = new Map();
+    this.notifications = new Map();
   }
 
   // User methods
@@ -345,6 +356,48 @@ export class MemStorage implements IStorage {
       return slot;
     }
     return undefined;
+  }
+
+  // Notification methods
+  async createNotification(insertNotification: InsertNotification): Promise<Notification> {
+    const id = randomUUID();
+    const notification: Notification = {
+      ...insertNotification,
+      id,
+      isRead: false,
+      createdAt: new Date(),
+    };
+    this.notifications.set(id, notification);
+    return notification;
+  }
+
+  async getNotifications(): Promise<Notification[]> {
+    return Array.from(this.notifications.values()).sort(
+      (a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime()
+    );
+  }
+
+  async getUnreadNotifications(): Promise<Notification[]> {
+    return Array.from(this.notifications.values())
+      .filter(notification => !notification.isRead)
+      .sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime());
+  }
+
+  async markNotificationAsRead(id: string): Promise<Notification | undefined> {
+    const notification = this.notifications.get(id);
+    if (notification) {
+      notification.isRead = true;
+      this.notifications.set(id, notification);
+      return notification;
+    }
+    return undefined;
+  }
+
+  async markAllNotificationsAsRead(): Promise<void> {
+    for (const [id, notification] of this.notifications) {
+      notification.isRead = true;
+      this.notifications.set(id, notification);
+    }
   }
 }
 

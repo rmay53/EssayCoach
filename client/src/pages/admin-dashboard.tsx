@@ -12,7 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { FileText, Clock, CheckCircle, AlertCircle, LogOut, User, Edit, MessageSquare, Calendar, Plus, Trash2 } from 'lucide-react';
+import { FileText, Clock, CheckCircle, AlertCircle, LogOut, User, Edit, MessageSquare, Calendar, Plus, Trash2, Bell, BellDot } from 'lucide-react';
 
 interface User {
   id: string;
@@ -46,6 +46,16 @@ interface AvailableSlot {
   time: string;
   isBooked: boolean;
   consultationId?: string;
+  createdAt: string;
+}
+
+interface Notification {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  isRead: boolean;
+  relatedId?: string;
   createdAt: string;
 }
 
@@ -90,6 +100,17 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
     queryKey: ['/api/admin/available-slots'],
   });
 
+  // Fetch notifications
+  const { data: notifications = [], isLoading: notificationsLoading } = useQuery<Notification[]>({
+    queryKey: ['/api/admin/notifications'],
+  });
+
+  // Fetch unread notifications count
+  const { data: unreadNotifications = [] } = useQuery<Notification[]>({
+    queryKey: ['/api/admin/notifications/unread'],
+    refetchInterval: 30000, // Refresh every 30 seconds
+  });
+
   // Create available slot mutation
   const createSlotMutation = useMutation({
     mutationFn: async (data: { date: string; time: string }) => {
@@ -111,6 +132,30 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
         description: 'Please try again.',
         variant: 'destructive',
       });
+    },
+  });
+
+  // Mark notification as read mutation
+  const markNotificationReadMutation = useMutation({
+    mutationFn: async (notificationId: string) => {
+      const response = await apiRequest('PUT', `/api/admin/notifications/${notificationId}/read`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/notifications/unread'] });
+    },
+  });
+
+  // Mark all notifications as read mutation
+  const markAllNotificationsReadMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest('PUT', '/api/admin/notifications/read-all');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/notifications/unread'] });
     },
   });
 
@@ -192,6 +237,14 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
     }
   };
 
+  const handleMarkNotificationRead = (notificationId: string) => {
+    markNotificationReadMutation.mutate(notificationId);
+  };
+
+  const handleMarkAllNotificationsRead = () => {
+    markAllNotificationsReadMutation.mutate();
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'submitted':
@@ -259,6 +312,19 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
               </div>
             </div>
             <div className="flex items-center space-x-4">
+              {/* Notification Bell */}
+              <div className="relative">
+                {unreadNotifications.length > 0 ? (
+                  <BellDot className="w-6 h-6 text-blue-600" />
+                ) : (
+                  <Bell className="w-6 h-6 text-gray-400" />
+                )}
+                {unreadNotifications.length > 0 && (
+                  <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
+                    {unreadNotifications.length}
+                  </span>
+                )}
+              </div>
               <div className="flex items-center space-x-2">
                 <User className="w-5 h-5 text-gray-500" />
                 <span className="text-sm text-gray-700">
@@ -282,10 +348,18 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <Tabs defaultValue="essays">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="essays">Essay Management</TabsTrigger>
             <TabsTrigger value="students">Students</TabsTrigger>
             <TabsTrigger value="schedule">Schedule Management</TabsTrigger>
+            <TabsTrigger value="notifications" className="relative">
+              Notifications
+              {unreadNotifications.length > 0 && (
+                <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-4 w-4 flex items-center justify-center">
+                  {unreadNotifications.length}
+                </span>
+              )}
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="essays" className="mt-6">
@@ -579,6 +653,105 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
                       ))}
                     </div>
                   )}
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="notifications" className="mt-6">
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <h2 className="text-2xl font-bold text-gray-900">Notifications</h2>
+                {unreadNotifications.length > 0 && (
+                  <Button
+                    onClick={handleMarkAllNotificationsRead}
+                    variant="outline"
+                    size="sm"
+                    disabled={markAllNotificationsReadMutation.isPending}
+                    data-testid="button-mark-all-read"
+                  >
+                    Mark All as Read
+                  </Button>
+                )}
+              </div>
+
+              {notificationsLoading ? (
+                <div className="space-y-4">
+                  {[1, 2, 3].map((i) => (
+                    <Card key={i}>
+                      <CardContent className="p-6">
+                        <div className="animate-pulse space-y-3">
+                          <div className="h-4 bg-gray-200 rounded w-3/4"></div>
+                          <div className="h-3 bg-gray-200 rounded w-1/2"></div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              ) : notifications.length === 0 ? (
+                <Card>
+                  <CardContent className="p-8 text-center">
+                    <Bell className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">No notifications</h3>
+                    <p className="text-gray-600">
+                      When students schedule consultations or submit essays, you'll see notifications here.
+                    </p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="space-y-4">
+                  {notifications.map((notification) => (
+                    <Card 
+                      key={notification.id} 
+                      className={notification.isRead ? 'opacity-60' : 'border-blue-200 bg-blue-50'}
+                      data-testid={`card-notification-${notification.id}`}
+                    >
+                      <CardContent className="p-6">
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <div className="flex items-center space-x-2 mb-2">
+                              {notification.type === 'consultation_scheduled' && (
+                                <Calendar className="w-5 h-5 text-blue-600" />
+                              )}
+                              <h3 className="font-semibold text-gray-900">
+                                {notification.title}
+                              </h3>
+                              {!notification.isRead && (
+                                <Badge variant="default" className="bg-blue-600">
+                                  New
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-gray-700 mb-3">
+                              {notification.message}
+                            </p>
+                            <div className="text-sm text-gray-500">
+                              {new Date(notification.createdAt).toLocaleString('en-US', {
+                                weekday: 'short',
+                                year: 'numeric',
+                                month: 'short',
+                                day: 'numeric',
+                                hour: 'numeric',
+                                minute: '2-digit',
+                                hour12: true
+                              })}
+                            </div>
+                          </div>
+                          {!notification.isRead && (
+                            <Button
+                              onClick={() => handleMarkNotificationRead(notification.id)}
+                              variant="outline"
+                              size="sm"
+                              disabled={markNotificationReadMutation.isPending}
+                              data-testid={`button-mark-read-${notification.id}`}
+                            >
+                              Mark as Read
+                            </Button>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
                 </div>
               )}
             </div>
