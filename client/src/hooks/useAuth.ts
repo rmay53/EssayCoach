@@ -40,13 +40,10 @@ export function useAuth() {
   };
 
   const setUser = (userData: { user: User }) => {
-    console.log('Setting user data:', userData);
-    queryClient.setQueryData(['/api/auth/me'], userData);
+      queryClient.setQueryData(['/api/auth/me'], userData);
     // Force a re-render by invalidating the query
     queryClient.invalidateQueries({ queryKey: ['/api/auth/me'] });
   };
-
-  console.log('useAuth state:', { user, isLoading, error, isInitialized });
 
   return {
     user: user?.user || null,
