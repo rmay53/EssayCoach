@@ -42,12 +42,7 @@ export default function Navigation() {
             >
               Schedule
             </button>
-            <button 
-              onClick={() => scrollToSection('upload')}
-              className="hover:text-accent transition-colors"
-            >
-              Upload Essay
-            </button>
+
             <button 
               onClick={() => scrollToSection('contact')}
               className="hover:text-accent transition-colors"
@@ -93,12 +88,7 @@ export default function Navigation() {
             >
               Schedule
             </button>
-            <button 
-              onClick={() => scrollToSection('upload')}
-              className="block w-full text-left py-2 hover:text-accent transition-colors"
-            >
-              Upload Essay
-            </button>
+
             <button 
               onClick={() => scrollToSection('contact')}
               className="block w-full text-left py-2 hover:text-accent transition-colors"
