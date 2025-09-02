@@ -111,6 +111,12 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
     refetchInterval: 30000, // Refresh every 30 seconds
   });
 
+  // Fetch pending users
+  const { data: pendingUsers = [], isLoading: pendingUsersLoading } = useQuery<User[]>({
+    queryKey: ['/api/admin/pending-users'],
+    refetchInterval: 30000, // Refresh every 30 seconds
+  });
+
   // Create available slot mutation
   const createSlotMutation = useMutation({
     mutationFn: async (data: { date: string; time: string }) => {
@@ -245,6 +251,44 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
     markAllNotificationsReadMutation.mutate();
   };
 
+  // Approve user mutation
+  const approveUserMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const response = await apiRequest('PUT', `/api/admin/approve-user/${userId}`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/pending-users'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/students'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/notifications'] });
+      toast({
+        title: "User Approved",
+        description: "Student account has been approved and can now access the platform.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to approve user account.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleApproveUser = (userId: string) => {
+    approveUserMutation.mutate(userId);
+  };
+
+  // Pending users indicator component
+  const PendingUsersIndicator = () => {
+    if (pendingUsers.length === 0) return null;
+    return (
+      <span className="absolute -top-1 -right-1 bg-orange-500 text-white text-xs rounded-full h-4 w-4 flex items-center justify-center">
+        {pendingUsers.length}
+      </span>
+    );
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'submitted':
@@ -348,9 +392,13 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <Tabs defaultValue="essays">
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className="grid w-full grid-cols-5">
             <TabsTrigger value="essays">Essay Management</TabsTrigger>
             <TabsTrigger value="students">Students</TabsTrigger>
+            <TabsTrigger value="approvals" className="relative">
+              User Approvals
+              <PendingUsersIndicator />
+            </TabsTrigger>
             <TabsTrigger value="schedule">Schedule Management</TabsTrigger>
             <TabsTrigger value="notifications" className="relative">
               Notifications
@@ -653,6 +701,100 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
                       ))}
                     </div>
                   )}
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="approvals" className="mt-6">
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <h2 className="text-2xl font-bold text-gray-900">User Approvals</h2>
+                <div className="text-sm text-gray-600">
+                  {pendingUsers.length} pending approval{pendingUsers.length !== 1 ? 's' : ''}
+                </div>
+              </div>
+
+              {pendingUsersLoading ? (
+                <div className="space-y-4">
+                  {[1, 2, 3].map((i) => (
+                    <Card key={i}>
+                      <CardContent className="p-6">
+                        <div className="animate-pulse space-y-3">
+                          <div className="h-4 bg-gray-200 rounded w-3/4"></div>
+                          <div className="h-3 bg-gray-200 rounded w-1/2"></div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              ) : pendingUsers.length === 0 ? (
+                <Card>
+                  <CardContent className="p-8 text-center">
+                    <User className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">No pending approvals</h3>
+                    <p className="text-gray-600">
+                      All student accounts have been approved. New registrations will appear here for your review.
+                    </p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="space-y-4">
+                  {pendingUsers.map((user) => (
+                    <Card key={user.id} className="border-orange-200 bg-orange-50" data-testid={`card-pending-user-${user.id}`}>
+                      <CardContent className="p-6">
+                        <div className="flex items-center justify-between">
+                          <div className="flex-1">
+                            <div className="flex items-center space-x-3 mb-2">
+                              <User className="w-5 h-5 text-orange-600" />
+                              <h3 className="font-semibold text-gray-900">
+                                {user.firstName && user.lastName 
+                                  ? `${user.firstName} ${user.lastName}` 
+                                  : user.username}
+                              </h3>
+                              <Badge variant="secondary" className="bg-orange-100 text-orange-800">
+                                Pending Approval
+                              </Badge>
+                            </div>
+                            
+                            <div className="space-y-1 text-sm text-gray-600">
+                              <div>
+                                <span className="font-medium">Username:</span> {user.username}
+                              </div>
+                              {user.email && (
+                                <div>
+                                  <span className="font-medium">Email:</span> {user.email}
+                                </div>
+                              )}
+                              <div>
+                                <span className="font-medium">Registered:</span>{' '}
+                                {new Date(user.createdAt!).toLocaleString('en-US', {
+                                  weekday: 'short',
+                                  year: 'numeric',
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: 'numeric',
+                                  minute: '2-digit',
+                                  hour12: true
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                          
+                          <div className="flex space-x-2">
+                            <Button
+                              onClick={() => handleApproveUser(user.id)}
+                              disabled={approveUserMutation.isPending}
+                              className="bg-green-600 hover:bg-green-700"
+                              data-testid={`button-approve-user-${user.id}`}
+                            >
+                              {approveUserMutation.isPending ? 'Approving...' : 'Approve'}
+                            </Button>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
                 </div>
               )}
             </div>

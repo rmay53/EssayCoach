@@ -63,6 +63,8 @@ export interface IStorage {
 
   // User role management
   updateUserRole(id: string, role: string): Promise<User | undefined>;
+  approveUser(userId: string, approvedBy: string): Promise<User | undefined>;
+  getPendingUsers(): Promise<User[]>;
 
   // Notification methods
   createNotification(notification: InsertNotification): Promise<Notification>;
@@ -112,6 +114,24 @@ export class MemStorage implements IStorage {
       return user;
     }
     return undefined;
+  }
+
+  async approveUser(userId: string, approvedBy: string): Promise<User | undefined> {
+    const user = this.users.get(userId);
+    if (user) {
+      user.isApproved = true;
+      user.approvedBy = approvedBy;
+      user.approvedAt = new Date();
+      this.users.set(userId, user);
+      return user;
+    }
+    return undefined;
+  }
+
+  async getPendingUsers(): Promise<User[]> {
+    return Array.from(this.users.values())
+      .filter(user => user.role === 'student' && !user.isApproved)
+      .sort((a, b) => new Date(a.createdAt!).getTime() - new Date(b.createdAt!).getTime());
   }
 
   async getAllUsers(): Promise<User[]> {

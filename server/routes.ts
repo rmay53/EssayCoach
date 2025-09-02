@@ -53,9 +53,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   }));
 
   // Authentication middleware
-  const requireAuth = (req: any, res: any, next: any) => {
+  const requireAuth = async (req: any, res: any, next: any) => {
     if (req.session?.userId) {
-      next();
+      const user = await storage.getUser(req.session.userId);
+      if (user && (user.role === 'admin' || user.isApproved)) {
+        req.user = user;
+        next();
+      } else {
+        res.status(403).json({ message: "Account pending approval. Please contact Elizabeth May for access." });
+      }
     } else {
       res.status(401).json({ message: "Authentication required" });
     }
@@ -282,8 +288,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
-  app.get("/api/auth/me", requireAuth, async (req: any, res) => {
+  app.get("/api/auth/me", async (req: any, res) => {
     try {
+      if (!req.session?.userId) {
+        return res.status(401).json({ message: "Authentication required" });
+      }
+
       const user = await storage.getUser(req.session.userId);
       if (!user) {
         return res.status(404).json({ message: "User not found" });
@@ -304,10 +314,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "No file uploaded" });
       }
 
-      const user = await storage.getUser(req.session.userId);
-      if (!user) {
-        return res.status(404).json({ message: "User not found" });
-      }
+      const user = req.user;
 
       const essayData = {
         userId: user.id,
@@ -345,7 +352,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get student's essays
   app.get("/api/student/essays", requireAuth, async (req: any, res) => {
     try {
-      const essays = await storage.getEssaysByUserId(req.session.userId);
+      const essays = await storage.getEssaysByUserId(req.user.id);
       res.json(essays);
     } catch (error: any) {
       res.status(500).json({ message: "Error fetching essays: " + error.message });
@@ -359,7 +366,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Verify the essay belongs to the user
       const essay = await storage.getEssayById(essayId);
-      if (!essay || essay.userId !== req.session.userId) {
+      if (!essay || essay.userId !== req.user.id) {
         return res.status(404).json({ message: "Essay not found" });
       }
 
@@ -520,6 +527,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ message: "All notifications marked as read" });
     } catch (error: any) {
       res.status(500).json({ message: "Error marking all notifications as read: " + error.message });
+    }
+  });
+
+  // Admin user approval routes
+  app.get("/api/admin/pending-users", requireAdmin, async (req: any, res) => {
+    try {
+      const pendingUsers = await storage.getPendingUsers();
+      const usersWithoutPasswords = pendingUsers.map(user => {
+        const { password, ...userWithoutPassword } = user;
+        return userWithoutPassword;
+      });
+      res.json(usersWithoutPasswords);
+    } catch (error: any) {
+      res.status(500).json({ message: "Error fetching pending users: " + error.message });
+    }
+  });
+
+  app.put("/api/admin/approve-user/:userId", requireAdmin, async (req: any, res) => {
+    try {
+      const { userId } = req.params;
+      const approvedUser = await storage.approveUser(userId, req.user.id);
+      
+      if (!approvedUser) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      // Create notification for admin
+      await storage.createNotification({
+        type: 'user_approved',
+        title: 'User Account Approved',
+        message: `Student account ${approvedUser.username} has been approved and can now access the platform.`,
+        relatedId: approvedUser.id,
+      });
+
+      const { password, ...userWithoutPassword } = approvedUser;
+      res.json({ user: userWithoutPassword });
+    } catch (error: any) {
+      res.status(500).json({ message: "Error approving user: " + error.message });
     }
   });
 
