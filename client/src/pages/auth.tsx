@@ -92,9 +92,16 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
       if (response.ok) {
         toast({
           title: 'Account created!',
-          description: 'Welcome to Elizabeth May College Essay Consulting.',
+          description: result.message || 'Welcome to Elizabeth May College Essay Consulting.',
         });
-        onAuthSuccess(result);
+        
+        // Only auto-login for admin accounts, students must verify email first
+        if (result.user && !result.requiresVerification) {
+          onAuthSuccess(result.user);
+        } else {
+          // Reset form for students who need verification
+          registerForm.reset();
+        }
       } else {
         toast({
           title: 'Registration failed',

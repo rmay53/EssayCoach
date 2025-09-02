@@ -260,28 +260,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         await storage.setEmailVerificationToken(user.id, verificationToken, expiresAt);
 
-        // Send verification email
-        try {
-          await emailService.sendEmailVerification({
-            email: user.email!,
-            firstName: user.firstName,
-            lastName: user.lastName,
-            username: user.username,
-            verificationToken: verificationToken,
-          });
-        } catch (emailError) {
-          console.log('Email verification failed to send, but user was created');
+        // Send verification email - CRITICAL: Must succeed for security
+        const emailSent = await emailService.sendEmailVerification({
+          email: user.email!,
+          firstName: user.firstName || undefined,
+          lastName: user.lastName || undefined,
+          username: user.username,
+          verificationToken: verificationToken,
+        });
+        
+        if (!emailSent) {
+          // If email service is not configured, prevent login but allow account creation
+          console.log('Email verification could not be sent. User account created but email verification required.');
         }
       }
       
-      req.session.userId = user.id;
+      // Only log in admin accounts automatically - students must verify email first
+      if (isAdmin) {
+        req.session.userId = user.id;
+      }
 
-      // Return user without password
+      // Return appropriate response based on role
       const { password: _, ...userWithoutPassword } = user;
-      res.json({ 
-        user: userWithoutPassword,
-        message: isAdmin ? "Admin account created successfully!" : "Registration successful! Please check your email to verify your account."
-      });
+      
+      if (isAdmin) {
+        res.json({ 
+          user: userWithoutPassword,
+          message: "Admin account created successfully!"
+        });
+      } else {
+        // For students, don't return user object to prevent auto-login
+        res.json({ 
+          message: "Registration successful! Please check your email to verify your account before logging in.",
+          requiresVerification: true
+        });
+      }
     } catch (error: any) {
       res.status(500).json({ message: "Error creating user: " + error.message });
     }
@@ -305,6 +318,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (user.username === 'elizabeth' || user.username === 'elizabeth2' || user.username === 'admin') {
         await storage.updateUserRole(user.id, 'admin');
         user.role = 'admin';
+        user.isEmailVerified = true;
+        user.isApproved = true;
+      }
+      
+      // Security check: Enforce email verification and approval for students
+      if (user.role === 'student') {
+        if (!user.isEmailVerified) {
+          return res.status(403).json({ 
+            message: "Please verify your email address. Check your inbox for the verification link.",
+            requiresEmailVerification: true
+          });
+        }
+        if (!user.isApproved) {
+          return res.status(403).json({ 
+            message: "Account pending approval. Please contact Elizabeth May for access.",
+            requiresApproval: true
+          });
+        }
       }
       
       req.session.userId = user.id;
@@ -664,8 +695,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         await emailService.sendEmailVerification({
           email: user.email!,
-          firstName: user.firstName,
-          lastName: user.lastName,
+          firstName: user.firstName || undefined,
+          lastName: user.lastName || undefined,
           username: user.username,
           verificationToken: verificationToken,
         });
