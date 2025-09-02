@@ -15,6 +15,7 @@ import {
 import { z } from "zod";
 import session from "express-session";
 import bcrypt from "bcrypt";
+import crypto from "crypto";
 
 declare module "express-session" {
   interface SessionData {
@@ -254,7 +255,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         user.isApproved = true;
       } else {
         // Generate email verification token for students
-        const crypto = require('crypto');
         const verificationToken = crypto.randomBytes(32).toString('hex');
         const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
@@ -655,7 +655,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Generate new verification token
-      const crypto = require('crypto');
       const verificationToken = crypto.randomBytes(32).toString('hex');
       const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 

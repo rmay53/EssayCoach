@@ -12,6 +12,11 @@ Preferred communication style: Simple, everyday language.
 
 ## Recent Changes
 
+- **Major Security Enhancement**: Implemented three-tier security system with email verification and admin approval workflow
+- Added comprehensive email verification system using nodemailer with 24-hour expiring tokens
+- Enhanced admin dashboard with user approval management and real-time pending user notifications
+- Created secure verification email templates with professional styling and clear instructions
+- Integrated email verification status tracking with proper authentication middleware
 - Removed essay upload section from main website (students now use dedicated portal)
 - Completed scheduling system integration between admin and public site
 - Fixed admin authentication and role management
@@ -57,9 +62,12 @@ Preferred communication style: Simple, everyday language.
 - **Data Models**: Users, consultations, essays, contact messages, and payments with proper relationships
 
 ### Authentication and Authorization
+- **Three-Tier Security System**: Email verification → admin approval → platform access
+- **Email Verification**: Secure token-based email verification with 24-hour expiration
+- **Admin Approval Workflow**: Manual account approval by Elizabeth with notification system
 - **Session Management**: Express sessions with PostgreSQL session store using connect-pg-simple
-- **User System**: Basic user authentication system with username/password
-- **Security**: Proper session configuration with secure cookie settings
+- **User System**: Comprehensive user authentication with role-based access control
+- **Security**: Multi-layer security with email verification, admin approval, and secure sessions
 
 ## External Dependencies
 
@@ -83,8 +91,12 @@ Preferred communication style: Simple, everyday language.
 - **Build System**: ESBuild for production server bundling
 
 ### Email/Communication
-- **Contact System**: Form-based contact system (email service integration ready)
-- **Notification System**: Toast notifications for user feedback using Radix UI Toast
+- **Email Verification Service**: Nodemailer integration for cost-effective email delivery
+- **Security Notifications**: Automated emails for account verification and approval status
+- **Professional Email Templates**: Branded email templates with clear instructions and security information
+- **Contact System**: Form-based contact system with email service integration
+- **Admin Notifications**: Real-time notification system for pending user approvals
+- **Toast Notifications**: User feedback system using Radix UI Toast components
 
 ### UI/UX Libraries
 - **Component Library**: Comprehensive Radix UI primitive collection
