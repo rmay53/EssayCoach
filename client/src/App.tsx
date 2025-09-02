@@ -10,6 +10,7 @@ import AuthPage from "@/pages/auth";
 import StudentDashboard from "@/pages/student-dashboard";
 import AdminDashboard from "@/pages/admin-dashboard";
 import Checkout from "@/pages/checkout";
+import VerifyEmail from "@/pages/verify-email";
 
 function Router() {
   const { user, isLoading, isAuthenticated, logout, setUser } = useAuth();
@@ -56,6 +57,7 @@ function Router() {
       </Route>
       <Route path="/" component={Home} />
       <Route path="/checkout" component={Checkout} />
+      <Route path="/verify-email" component={VerifyEmail} />
       <Route component={NotFound} />
     </Switch>
   );

@@ -56,11 +56,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const requireAuth = async (req: any, res: any, next: any) => {
     if (req.session?.userId) {
       const user = await storage.getUser(req.session.userId);
-      if (user && (user.role === 'admin' || user.isApproved)) {
+      if (user && user.role === 'admin') {
+        req.user = user;
+        next();
+      } else if (user && !user.isEmailVerified) {
+        res.status(403).json({ message: "Please verify your email address. Check your inbox for the verification link." });
+      } else if (user && user.isEmailVerified && !user.isApproved) {
+        res.status(403).json({ message: "Account pending approval. Please contact Elizabeth May for access." });
+      } else if (user && user.isEmailVerified && user.isApproved) {
         req.user = user;
         next();
       } else {
-        res.status(403).json({ message: "Account pending approval. Please contact Elizabeth May for access." });
+        res.status(401).json({ message: "Authentication required" });
       }
     } else {
       res.status(401).json({ message: "Authentication required" });
@@ -212,6 +219,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { username, password, email, firstName, lastName } = req.body;
 
+      // Validate email for students
+      const isAdmin = username === 'elizabeth' || username === 'elizabeth2' || username === 'admin';
+      if (!isAdmin && !email) {
+        return res.status(400).json({ message: "Email address is required for student registration" });
+      }
+
       // Check if user already exists
       const existingUser = await storage.getUserByUsername(username);
       if (existingUser) {
@@ -228,22 +241,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
         email: email || null,
         firstName: firstName || null,
         lastName: lastName || null,
-        role: (username === 'elizabeth' || username === 'elizabeth2' || username === 'admin') ? 'admin' : 'student', // Make specific usernames admin by default
+        role: isAdmin ? 'admin' : 'student',
       };
 
       const user = await storage.createUser(userData);
       
-      // Update admin role if needed (fix for existing accounts)
-      if (username === 'elizabeth' || username === 'elizabeth2' || username === 'admin') {
+      // Admin accounts are auto-approved and verified
+      if (isAdmin) {
         await storage.updateUserRole(user.id, 'admin');
         user.role = 'admin';
+        user.isEmailVerified = true;
+        user.isApproved = true;
+      } else {
+        // Generate email verification token for students
+        const crypto = require('crypto');
+        const verificationToken = crypto.randomBytes(32).toString('hex');
+        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+
+        await storage.setEmailVerificationToken(user.id, verificationToken, expiresAt);
+
+        // Send verification email
+        try {
+          await emailService.sendEmailVerification({
+            email: user.email!,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            username: user.username,
+            verificationToken: verificationToken,
+          });
+        } catch (emailError) {
+          console.log('Email verification failed to send, but user was created');
+        }
       }
       
       req.session.userId = user.id;
 
       // Return user without password
       const { password: _, ...userWithoutPassword } = user;
-      res.json({ user: userWithoutPassword });
+      res.json({ 
+        user: userWithoutPassword,
+        message: isAdmin ? "Admin account created successfully!" : "Registration successful! Please check your email to verify your account."
+      });
     } catch (error: any) {
       res.status(500).json({ message: "Error creating user: " + error.message });
     }
@@ -565,6 +603,80 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ user: userWithoutPassword });
     } catch (error: any) {
       res.status(500).json({ message: "Error approving user: " + error.message });
+    }
+  });
+
+  // Email verification routes
+  app.get("/api/auth/verify-email", async (req, res) => {
+    try {
+      const { token } = req.query;
+      
+      if (!token) {
+        return res.status(400).json({ message: "Verification token is required" });
+      }
+
+      const user = await storage.verifyEmailToken(token as string);
+      
+      if (!user) {
+        return res.status(400).json({ message: "Invalid or expired verification token" });
+      }
+
+      // Create notification for admin about verified user
+      await storage.createNotification({
+        type: 'user_verified',
+        title: 'New User Email Verified',
+        message: `${user.username} has verified their email and is ready for account approval.`,
+        relatedId: user.id,
+      });
+
+      res.json({ 
+        message: "Email verified successfully! Your account is now pending approval by Elizabeth May.",
+        user: { username: user.username, email: user.email }
+      });
+    } catch (error: any) {
+      res.status(500).json({ message: "Error verifying email: " + error.message });
+    }
+  });
+
+  app.post("/api/auth/resend-verification", async (req, res) => {
+    try {
+      const { email } = req.body;
+      
+      if (!email) {
+        return res.status(400).json({ message: "Email address is required" });
+      }
+
+      // Find user by email
+      const users = await storage.getAllUsers();
+      const user = users.find(u => u.email === email && !u.isEmailVerified);
+      
+      if (!user) {
+        return res.status(404).json({ message: "User not found or email already verified" });
+      }
+
+      // Generate new verification token
+      const crypto = require('crypto');
+      const verificationToken = crypto.randomBytes(32).toString('hex');
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+
+      await storage.setEmailVerificationToken(user.id, verificationToken, expiresAt);
+
+      // Resend verification email
+      try {
+        await emailService.sendEmailVerification({
+          email: user.email!,
+          firstName: user.firstName,
+          lastName: user.lastName,
+          username: user.username,
+          verificationToken: verificationToken,
+        });
+        
+        res.json({ message: "Verification email sent! Please check your inbox." });
+      } catch (emailError) {
+        res.status(500).json({ message: "Failed to send verification email. Please try again later." });
+      }
+    } catch (error: any) {
+      res.status(500).json({ message: "Error resending verification: " + error.message });
     }
   });
 

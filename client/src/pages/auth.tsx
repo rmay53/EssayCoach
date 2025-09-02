@@ -18,7 +18,7 @@ const loginSchema = z.object({
 const registerSchema = z.object({
   username: z.string().min(3, 'Username must be at least 3 characters'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
-  email: z.string().email('Valid email is required').optional(),
+  email: z.string().email('Valid email is required').min(1, 'Email address is required'),
   firstName: z.string().min(1, 'First name is required'),
   lastName: z.string().min(1, 'Last name is required'),
 });
@@ -224,10 +224,11 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
                 </div>
                 
                 <div className="space-y-2">
-                  <Label htmlFor="register-email">Email (optional)</Label>
+                  <Label htmlFor="register-email">Email Address *</Label>
                   <Input
                     id="register-email"
                     type="email"
+                    placeholder="Required for account verification"
                     data-testid="input-register-email"
                     {...registerForm.register('email')}
                   />
@@ -253,6 +254,16 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
                   )}
                 </div>
                 
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                  <h4 className="font-semibold text-blue-800 mb-2">Account Security Process</h4>
+                  <ol className="text-sm text-blue-700 space-y-1 list-decimal list-inside">
+                    <li>Create your account with a valid email address</li>
+                    <li>Check your email and click the verification link</li>
+                    <li>Elizabeth will review and approve your account</li>
+                    <li>Access the full student portal once approved</li>
+                  </ol>
+                </div>
+
                 <Button 
                   type="submit" 
                   className="w-full"

@@ -65,6 +65,11 @@ export interface IStorage {
   updateUserRole(id: string, role: string): Promise<User | undefined>;
   approveUser(userId: string, approvedBy: string): Promise<User | undefined>;
   getPendingUsers(): Promise<User[]>;
+  
+  // Email verification
+  setEmailVerificationToken(userId: string, token: string, expiresAt: Date): Promise<User | undefined>;
+  verifyEmailToken(token: string): Promise<User | undefined>;
+  getUserByEmailVerificationToken(token: string): Promise<User | undefined>;
 
   // Notification methods
   createNotification(notification: InsertNotification): Promise<Notification>;
@@ -130,8 +135,40 @@ export class MemStorage implements IStorage {
 
   async getPendingUsers(): Promise<User[]> {
     return Array.from(this.users.values())
-      .filter(user => user.role === 'student' && !user.isApproved)
+      .filter(user => user.role === 'student' && user.isEmailVerified && !user.isApproved)
       .sort((a, b) => new Date(a.createdAt!).getTime() - new Date(b.createdAt!).getTime());
+  }
+
+  async setEmailVerificationToken(userId: string, token: string, expiresAt: Date): Promise<User | undefined> {
+    const user = this.users.get(userId);
+    if (user) {
+      user.emailVerificationToken = token;
+      user.emailVerificationExpires = expiresAt;
+      this.users.set(userId, user);
+      return user;
+    }
+    return undefined;
+  }
+
+  async verifyEmailToken(token: string): Promise<User | undefined> {
+    const user = Array.from(this.users.values()).find(
+      u => u.emailVerificationToken === token && u.emailVerificationExpires && u.emailVerificationExpires > new Date()
+    );
+    
+    if (user) {
+      user.isEmailVerified = true;
+      user.emailVerificationToken = null;
+      user.emailVerificationExpires = null;
+      this.users.set(user.id, user);
+      return user;
+    }
+    return undefined;
+  }
+
+  async getUserByEmailVerificationToken(token: string): Promise<User | undefined> {
+    return Array.from(this.users.values()).find(
+      u => u.emailVerificationToken === token
+    );
   }
 
   async getAllUsers(): Promise<User[]> {
@@ -142,14 +179,26 @@ export class MemStorage implements IStorage {
 
   async createUser(insertUser: InsertUser): Promise<User> {
     const id = randomUUID();
+    const isAdmin = insertUser.role === 'admin';
     const user: User = { 
       ...insertUser, 
       id,
       role: insertUser.role || 'student',
-      createdAt: new Date()
+      isEmailVerified: isAdmin ? true : false, // Auto-verify admin accounts
+      emailVerificationToken: null,
+      emailVerificationExpires: null,
+      isApproved: isAdmin ? true : false, // Auto-approve admin accounts
+      approvedBy: isAdmin ? id : null,
+      approvedAt: isAdmin ? new Date() : null,
+      createdAt: new Date(),
+      updatedAt: new Date()
     };
     this.users.set(id, user);
     return user;
+  }
+
+  async getAllUsers(): Promise<User[]> {
+    return Array.from(this.users.values());
   }
 
   // Consultation methods

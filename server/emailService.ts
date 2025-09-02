@@ -21,6 +21,14 @@ export interface ConsultationEmailData {
   scheduledTime: string;
 }
 
+export interface EmailVerificationData {
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  username: string;
+  verificationToken: string;
+}
+
 class EmailService {
   private transporter: nodemailer.Transporter | null = null;
 
@@ -136,6 +144,86 @@ class EmailService {
   }
 
   // Test email connectivity
+  async sendEmailVerification(verificationData: EmailVerificationData): Promise<boolean> {
+    if (!this.transporter) {
+      console.log('Email service not available. Skipping email verification.');
+      return false;
+    }
+
+    const emailContent = this.generateVerificationEmail(verificationData);
+
+    try {
+      await this.transporter.sendMail({
+        from: process.env.EMAIL_USER || 'noreply@essayconsulting.com',
+        to: verificationData.email,
+        subject: 'Verify Your Email - Elizabeth May College Essay Consulting',
+        html: emailContent,
+      });
+
+      console.log('Email verification sent successfully');
+      return true;
+    } catch (error) {
+      console.error('Failed to send email verification:', error);
+      return false;
+    }
+  }
+
+  private generateVerificationEmail(data: EmailVerificationData): string {
+    const verificationUrl = `${process.env.FRONTEND_URL || 'http://localhost:5000'}/verify-email?token=${data.verificationToken}`;
+    const displayName = data.firstName && data.lastName ? `${data.firstName} ${data.lastName}` : data.username;
+
+    return `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <div style="text-align: center; margin-bottom: 30px;">
+          <h1 style="color: #2c5530; margin-bottom: 10px;">Elizabeth May</h1>
+          <p style="color: #666; margin: 0;">College Essay Consulting</p>
+        </div>
+        
+        <div style="background-color: #f8f9fa; padding: 30px; border-radius: 8px; text-align: center;">
+          <h2 style="color: #2c5530; margin-top: 0;">Verify Your Email Address</h2>
+          
+          <p style="font-size: 16px; line-height: 1.6; color: #333; margin: 20px 0;">
+            Hello ${displayName},
+          </p>
+          
+          <p style="font-size: 16px; line-height: 1.6; color: #333; margin: 20px 0;">
+            Thank you for registering for Elizabeth May's College Essay Consulting platform. 
+            To complete your registration and access the student portal, please verify your email address.
+          </p>
+          
+          <div style="margin: 30px 0;">
+            <a href="${verificationUrl}" 
+               style="background-color: #2c5530; color: white; padding: 15px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
+              Verify Email Address
+            </a>
+          </div>
+          
+          <p style="font-size: 14px; color: #666; margin: 20px 0;">
+            If the button above doesn't work, you can also copy and paste this link into your browser:
+          </p>
+          <p style="font-size: 12px; color: #666; word-break: break-all;">
+            ${verificationUrl}
+          </p>
+        </div>
+        
+        <div style="margin-top: 30px; padding: 20px; border-top: 1px solid #ddd;">
+          <h3 style="color: #2c5530; margin-top: 0;">What happens next?</h3>
+          <ol style="color: #666; line-height: 1.6;">
+            <li><strong>Verify your email</strong> - Click the button above</li>
+            <li><strong>Account review</strong> - Elizabeth will review and approve your account</li>
+            <li><strong>Get started</strong> - Once approved, you can upload essays and track your progress</li>
+          </ol>
+        </div>
+        
+        <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
+        
+        <p style="font-size: 12px; color: #666; text-align: center;">
+          This verification link will expire in 24 hours. If you didn't create this account, you can safely ignore this email.
+        </p>
+      </div>
+    `;
+  }
+
   async testConnection(): Promise<boolean> {
     if (!this.transporter) {
       return false;
