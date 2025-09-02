@@ -3,7 +3,6 @@ import HeroSection from "@/components/hero-section";
 import ProfessionalBackground from "@/components/professional-background";
 import EssayPackage from "@/components/essay-package";
 import SchedulingSection from "@/components/scheduling-section";
-import UploadSection from "@/components/upload-section";
 import ContactSection from "@/components/contact-section";
 import Footer from "@/components/footer";
 
@@ -15,7 +14,6 @@ export default function Home() {
       <ProfessionalBackground />
       <EssayPackage />
       <SchedulingSection />
-      <UploadSection />
       <ContactSection />
       <Footer />
     </div>

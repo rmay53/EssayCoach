@@ -10,6 +10,12 @@ The application handles the complete workflow from initial consultation booking 
 
 Preferred communication style: Simple, everyday language.
 
+## Recent Changes
+
+- Removed essay upload section from main website (students now use dedicated portal)
+- Completed scheduling system integration between admin and public site
+- Fixed admin authentication and role management
+
 ## Test Accounts
 
 **Admin Account (Elizabeth):**
