@@ -7,7 +7,8 @@ import {
   insertConsultationSchema, 
   insertEssaySchema, 
   insertContactMessageSchema,
-  insertPaymentSchema 
+  insertPaymentSchema,
+  insertAvailableSlotSchema 
 } from "@shared/schema";
 import { z } from "zod";
 import session from "express-session";
@@ -383,6 +384,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ essay });
     } catch (error: any) {
       res.status(500).json({ message: "Error updating essay: " + error.message });
+    }
+  });
+
+  // Available slots management routes
+  app.get("/api/admin/available-slots", requireAdmin, async (req: any, res) => {
+    try {
+      const slots = await storage.getAvailableSlots();
+      res.json(slots);
+    } catch (error: any) {
+      res.status(500).json({ message: "Error fetching available slots: " + error.message });
+    }
+  });
+
+  app.post("/api/admin/available-slots", requireAdmin, async (req: any, res) => {
+    try {
+      const validatedData = insertAvailableSlotSchema.parse(req.body);
+      const slot = await storage.createAvailableSlot(validatedData);
+      res.json({ slot });
+    } catch (error: any) {
+      res.status(400).json({ message: "Error creating available slot: " + error.message });
+    }
+  });
+
+  app.delete("/api/admin/available-slots/:slotId", requireAdmin, async (req: any, res) => {
+    try {
+      const { slotId } = req.params;
+      const deleted = await storage.deleteAvailableSlot(slotId);
+      if (deleted) {
+        res.json({ message: "Slot deleted successfully" });
+      } else {
+        res.status(404).json({ message: "Slot not found" });
+      }
+    } catch (error: any) {
+      res.status(500).json({ message: "Error deleting slot: " + error.message });
+    }
+  });
+
+  // Public route for fetching available slots for booking
+  app.get("/api/available-slots", async (req, res) => {
+    try {
+      const slots = await storage.getAvailableSlotsForBooking();
+      res.json(slots);
+    } catch (error: any) {
+      res.status(500).json({ message: "Error fetching available slots: " + error.message });
     }
   });
 

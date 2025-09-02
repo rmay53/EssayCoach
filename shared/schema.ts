@@ -72,6 +72,15 @@ export const payments = pgTable("payments", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const availableSlots = pgTable("available_slots", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  date: varchar("date").notNull(), // YYYY-MM-DD format
+  time: varchar("time").notNull(), // HH:MM format
+  isBooked: boolean("is_booked").default(false),
+  consultationId: varchar("consultation_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Insert schemas
 export const insertConsultationSchema = createInsertSchema(consultations).omit({
   id: true,
@@ -94,6 +103,13 @@ export const insertContactMessageSchema = createInsertSchema(contactMessages).om
 export const insertPaymentSchema = createInsertSchema(payments).omit({
   id: true,
   createdAt: true,
+});
+
+export const insertAvailableSlotSchema = createInsertSchema(availableSlots).omit({
+  id: true,
+  createdAt: true,
+  isBooked: true,
+  consultationId: true,
 });
 
 // Types
@@ -128,3 +144,6 @@ export const insertProgressStepSchema = createInsertSchema(progressSteps).omit({
 
 export type InsertProgressStep = z.infer<typeof insertProgressStepSchema>;
 export type ProgressStep = typeof progressSteps.$inferSelect;
+
+export type InsertAvailableSlot = z.infer<typeof insertAvailableSlotSchema>;
+export type AvailableSlot = typeof availableSlots.$inferSelect;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { CalendarDays, Clock } from "lucide-react";
 
 const bookingSchema = z.object({
   studentName: z.string().min(1, "Student name is required"),
@@ -25,11 +26,22 @@ const bookingSchema = z.object({
 
 type BookingFormData = z.infer<typeof bookingSchema>;
 
+interface AvailableSlot {
+  id: string;
+  date: string;
+  time: string;
+  isBooked: boolean;
+}
+
 export default function SchedulingSection() {
-  const [selectedDate, setSelectedDate] = useState("December 10, 2024");
-  const [selectedTime, setSelectedTime] = useState("");
+  const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  // Fetch available slots from Elizabeth's schedule
+  const { data: availableSlots = [], isLoading: slotsLoading } = useQuery<AvailableSlot[]>({
+    queryKey: ['/api/available-slots'],
+  });
 
   const form = useForm<BookingFormData>({
     resolver: zodResolver(bookingSchema),
@@ -55,8 +67,9 @@ export default function SchedulingSection() {
         description: "You will receive a confirmation email shortly.",
       });
       form.reset();
-      setSelectedTime("");
+      setSelectedSlot(null);
       queryClient.invalidateQueries({ queryKey: ["/api/consultations"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/available-slots"] });
     },
     onError: (error: any) => {
       toast({
@@ -67,12 +80,10 @@ export default function SchedulingSection() {
     },
   });
 
-  const timeSlots = ["10:00 AM", "11:00 AM", "2:00 PM", "3:00 PM"];
-
-  const handleTimeSelect = (time: string) => {
-    setSelectedTime(time);
-    form.setValue("scheduledDate", selectedDate);
-    form.setValue("scheduledTime", time);
+  const handleSlotSelect = (slot: AvailableSlot) => {
+    setSelectedSlot(slot);
+    form.setValue("scheduledDate", slot.date);
+    form.setValue("scheduledTime", slot.time);
   };
 
   const onSubmit = (data: BookingFormData) => {
@@ -89,78 +100,58 @@ export default function SchedulingSection() {
             <h3 className="text-xl font-semibold mb-6">Available Time Slots</h3>
             <Card>
               <CardContent className="p-6">
-                <div className="mb-6">
-                  <div className="flex justify-between items-center mb-4">
-                    <h4 className="text-lg font-semibold">December 2024</h4>
-                    <div className="flex space-x-2">
-                      <Button variant="outline" size="sm">←</Button>
-                      <Button variant="outline" size="sm">→</Button>
+                {slotsLoading ? (
+                  <div className="text-center py-8">
+                    <div className="animate-spin w-8 h-8 border-4 border-accent border-t-transparent rounded-full mx-auto mb-4"></div>
+                    <p className="text-gray-600">Loading available times...</p>
+                  </div>
+                ) : availableSlots.length === 0 ? (
+                  <div className="text-center py-8">
+                    <CalendarDays className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                    <h4 className="text-lg font-semibold text-gray-900 mb-2">No Available Times</h4>
+                    <p className="text-gray-600">Elizabeth hasn't added any consultation times yet. Please check back soon or contact us directly.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <h4 className="text-lg font-semibold">Choose Your Consultation Time</h4>
+                    <div className="space-y-3">
+                      {availableSlots.map((slot) => (
+                        <Button
+                          key={slot.id}
+                          variant={selectedSlot?.id === slot.id ? "default" : "outline"}
+                          className={`w-full p-4 text-left justify-start ${
+                            selectedSlot?.id === slot.id 
+                              ? 'bg-accent text-white' 
+                              : 'hover:bg-accent hover:text-white'
+                          } transition-colors`}
+                          onClick={() => handleSlotSelect(slot)}
+                          data-testid={`button-select-slot-${slot.id}`}
+                        >
+                          <div className="flex items-center space-x-3">
+                            <CalendarDays className="w-5 h-5" />
+                            <div>
+                              <div className="font-medium">
+                                {new Date(slot.date + 'T00:00:00').toLocaleDateString('en-US', {
+                                  weekday: 'long',
+                                  year: 'numeric',
+                                  month: 'long',
+                                  day: 'numeric'
+                                })}
+                              </div>
+                              <div className="text-sm opacity-80">
+                                {new Date(`2024-01-01T${slot.time}`).toLocaleTimeString('en-US', {
+                                  hour: 'numeric',
+                                  minute: '2-digit',
+                                  hour12: true
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                        </Button>
+                      ))}
                     </div>
                   </div>
-                  
-                  <div className="grid grid-cols-7 gap-1 text-sm text-center">
-                    <div className="p-2 font-semibold">Sun</div>
-                    <div className="p-2 font-semibold">Mon</div>
-                    <div className="p-2 font-semibold">Tue</div>
-                    <div className="p-2 font-semibold">Wed</div>
-                    <div className="p-2 font-semibold">Thu</div>
-                    <div className="p-2 font-semibold">Fri</div>
-                    <div className="p-2 font-semibold">Sat</div>
-                    
-                    {/* Calendar grid */}
-                    <div className="p-2 text-gray-400">1</div>
-                    <div className="p-2 text-gray-400">2</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">3</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">4</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">5</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">6</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">7</div>
-                    
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">8</div>
-                    <div className="p-2 text-gray-400">9</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded bg-accent text-white">10</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">11</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">12</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">13</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">14</div>
-                    
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">15</div>
-                    <div className="p-2 text-gray-400">16</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">17</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">18</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">19</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">20</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">21</div>
-                    
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">22</div>
-                    <div className="p-2 text-gray-400">23</div>
-                    <div className="p-2 text-gray-400">24</div>
-                    <div className="p-2 text-gray-400">25</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">26</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">27</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">28</div>
-                    
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">29</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">30</div>
-                    <div className="p-2 cursor-pointer hover:bg-accent hover:text-white rounded">31</div>
-                  </div>
-                </div>
-                
-                <div className="border-t pt-4">
-                  <h5 className="font-semibold mb-3">Available Times for December 10th</h5>
-                  <div className="grid grid-cols-2 gap-2">
-                    {timeSlots.map((time) => (
-                      <Button
-                        key={time}
-                        variant={selectedTime === time ? "default" : "outline"}
-                        className={`p-3 ${selectedTime === time ? 'bg-accent text-white' : 'hover:bg-accent hover:text-white'} transition-colors`}
-                        onClick={() => handleTimeSelect(time)}
-                      >
-                        {time}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -238,7 +229,18 @@ export default function SchedulingSection() {
                 <Label htmlFor="selectedTime">Selected Time</Label>
                 <Input
                   id="selectedTime"
-                  value={selectedTime ? `${selectedDate} at ${selectedTime}` : ""}
+                  value={selectedSlot ? 
+                    `${new Date(selectedSlot.date + 'T00:00:00').toLocaleDateString('en-US', {
+                      weekday: 'long',
+                      year: 'numeric',
+                      month: 'long',
+                      day: 'numeric'
+                    })} at ${new Date(`2024-01-01T${selectedSlot.time}`).toLocaleTimeString('en-US', {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                      hour12: true
+                    })}` : ""
+                  }
                   readOnly
                   className="bg-gray-50"
                   placeholder="Please select a time slot above"

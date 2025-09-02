@@ -12,7 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { FileText, Clock, CheckCircle, AlertCircle, LogOut, User, Edit, MessageSquare } from 'lucide-react';
+import { FileText, Clock, CheckCircle, AlertCircle, LogOut, User, Edit, MessageSquare, Calendar, Plus, Trash2 } from 'lucide-react';
 
 interface User {
   id: string;
@@ -40,6 +40,15 @@ interface Essay {
   additionalNotes?: string;
 }
 
+interface AvailableSlot {
+  id: string;
+  date: string;
+  time: string;
+  isBooked: boolean;
+  consultationId?: string;
+  createdAt: string;
+}
+
 interface AdminDashboardProps {
   user: User;
   onLogout: () => void;
@@ -50,11 +59,19 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
   const queryClient = useQueryClient();
   const [selectedEssay, setSelectedEssay] = useState<Essay | null>(null);
   const [feedbackDialogOpen, setFeedbackDialogOpen] = useState(false);
+  const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false);
 
   const feedbackForm = useForm({
     defaultValues: {
       status: '',
       feedbackNotes: '',
+    },
+  });
+
+  const scheduleForm = useForm({
+    defaultValues: {
+      date: '',
+      time: '',
     },
   });
 
@@ -66,6 +83,57 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
   // Fetch all students
   const { data: students = [], isLoading: studentsLoading } = useQuery<User[]>({
     queryKey: ['/api/admin/students'],
+  });
+
+  // Fetch available slots
+  const { data: availableSlots = [], isLoading: slotsLoading } = useQuery<AvailableSlot[]>({
+    queryKey: ['/api/admin/available-slots'],
+  });
+
+  // Create available slot mutation
+  const createSlotMutation = useMutation({
+    mutationFn: async (data: { date: string; time: string }) => {
+      const response = await apiRequest('POST', '/api/admin/available-slots', data);
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: 'Time slot added!',
+        description: 'The new consultation time is now available for booking.',
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/available-slots'] });
+      setScheduleDialogOpen(false);
+      scheduleForm.reset();
+    },
+    onError: () => {
+      toast({
+        title: 'Failed to add time slot',
+        description: 'Please try again.',
+        variant: 'destructive',
+      });
+    },
+  });
+
+  // Delete available slot mutation
+  const deleteSlotMutation = useMutation({
+    mutationFn: async (slotId: string) => {
+      const response = await apiRequest('DELETE', `/api/admin/available-slots/${slotId}`);
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: 'Time slot removed',
+        description: 'The consultation time is no longer available.',
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/available-slots'] });
+    },
+    onError: () => {
+      toast({
+        title: 'Failed to remove time slot',
+        description: 'Please try again.',
+        variant: 'destructive',
+      });
+    },
   });
 
   // Update essay status and feedback
@@ -112,6 +180,16 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
       status: data.status,
       feedbackNotes: data.feedbackNotes,
     });
+  };
+
+  const handleCreateSlot = async (data: { date: string; time: string }) => {
+    createSlotMutation.mutate(data);
+  };
+
+  const handleDeleteSlot = (slotId: string) => {
+    if (confirm('Are you sure you want to delete this time slot?')) {
+      deleteSlotMutation.mutate(slotId);
+    }
   };
 
   const getStatusColor = (status: string) => {
@@ -204,9 +282,10 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <Tabs defaultValue="essays">
-          <TabsList className="grid w-full grid-cols-2">
+          <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="essays">Essay Management</TabsTrigger>
             <TabsTrigger value="students">Students</TabsTrigger>
+            <TabsTrigger value="schedule">Schedule Management</TabsTrigger>
           </TabsList>
 
           <TabsContent value="essays" className="mt-6">
@@ -371,6 +450,135 @@ export default function AdminDashboard({ user, onLogout }: AdminDashboardProps) 
                       </CardContent>
                     </Card>
                   ))}
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="schedule" className="mt-6">
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <h2 className="text-2xl font-bold text-gray-900">Schedule Management</h2>
+                <Dialog open={scheduleDialogOpen} onOpenChange={setScheduleDialogOpen}>
+                  <DialogTrigger asChild>
+                    <Button data-testid="button-add-time-slot">
+                      <Plus className="w-4 h-4 mr-2" />
+                      Add Time Slot
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Add Available Time Slot</DialogTitle>
+                    </DialogHeader>
+                    <form onSubmit={scheduleForm.handleSubmit(handleCreateSlot)} className="space-y-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="date">Date</Label>
+                        <Input
+                          id="date"
+                          type="date"
+                          min={new Date().toISOString().split('T')[0]}
+                          {...scheduleForm.register('date', { required: true })}
+                          data-testid="input-slot-date"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="time">Time</Label>
+                        <Input
+                          id="time"
+                          type="time"
+                          {...scheduleForm.register('time', { required: true })}
+                          data-testid="input-slot-time"
+                        />
+                      </div>
+                      <div className="flex justify-end space-x-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setScheduleDialogOpen(false)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="submit"
+                          disabled={createSlotMutation.isPending}
+                          data-testid="button-save-slot"
+                        >
+                          {createSlotMutation.isPending ? 'Adding...' : 'Add Time Slot'}
+                        </Button>
+                      </div>
+                    </form>
+                  </DialogContent>
+                </Dialog>
+              </div>
+
+              {slotsLoading ? (
+                <div>Loading available slots...</div>
+              ) : (
+                <div className="grid gap-4">
+                  {availableSlots.length === 0 ? (
+                    <Card>
+                      <CardContent className="p-12 text-center">
+                        <Calendar className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                        <h3 className="text-lg font-medium text-gray-900 mb-2">
+                          No consultation times scheduled
+                        </h3>
+                        <p className="text-gray-600 mb-4">
+                          Add available time slots for students to book consultations.
+                        </p>
+                        <Button onClick={() => setScheduleDialogOpen(true)}>
+                          <Plus className="w-4 h-4 mr-2" />
+                          Add Your First Time Slot
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  ) : (
+                    <div className="space-y-4">
+                      {availableSlots.map((slot) => (
+                        <Card key={slot.id} data-testid={`card-slot-${slot.id}`}>
+                          <CardContent className="p-4">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center space-x-4">
+                                <Calendar className="w-5 h-5 text-blue-600" />
+                                <div>
+                                  <div className="font-medium">
+                                    {new Date(slot.date + 'T00:00:00').toLocaleDateString('en-US', {
+                                      weekday: 'long',
+                                      year: 'numeric',
+                                      month: 'long',
+                                      day: 'numeric'
+                                    })}
+                                  </div>
+                                  <div className="text-sm text-gray-600">
+                                    {new Date(`2024-01-01T${slot.time}`).toLocaleTimeString('en-US', {
+                                      hour: 'numeric',
+                                      minute: '2-digit',
+                                      hour12: true
+                                    })}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center space-x-2">
+                                <Badge variant={slot.isBooked ? "default" : "secondary"}>
+                                  {slot.isBooked ? "Booked" : "Available"}
+                                </Badge>
+                                {!slot.isBooked && (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handleDeleteSlot(slot.id)}
+                                    disabled={deleteSlotMutation.isPending}
+                                    data-testid={`button-delete-slot-${slot.id}`}
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

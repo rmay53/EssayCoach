@@ -10,7 +10,9 @@ import {
   type Payment,
   type InsertPayment,
   type ProgressStep,
-  type InsertProgressStep
+  type InsertProgressStep,
+  type AvailableSlot,
+  type InsertAvailableSlot
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 
@@ -49,6 +51,13 @@ export interface IStorage {
   createPayment(payment: InsertPayment): Promise<Payment>;
   getPayments(): Promise<Payment[]>;
   updatePaymentStatus(id: string, status: string, stripePaymentIntentId?: string): Promise<Payment | undefined>;
+
+  // Available slots methods
+  createAvailableSlot(slot: InsertAvailableSlot): Promise<AvailableSlot>;
+  getAvailableSlots(): Promise<AvailableSlot[]>;
+  getAvailableSlotsForBooking(): Promise<AvailableSlot[]>; // Only unbooked slots
+  deleteAvailableSlot(id: string): Promise<boolean>;
+  bookSlot(slotId: string, consultationId: string): Promise<AvailableSlot | undefined>;
 }
 
 export class MemStorage implements IStorage {
@@ -58,6 +67,7 @@ export class MemStorage implements IStorage {
   private contactMessages: Map<string, ContactMessage>;
   private payments: Map<string, Payment>;
   private progressSteps: Map<string, ProgressStep>;
+  private availableSlots: Map<string, AvailableSlot>;
 
   constructor() {
     this.users = new Map();
@@ -66,6 +76,7 @@ export class MemStorage implements IStorage {
     this.contactMessages = new Map();
     this.progressSteps = new Map();
     this.payments = new Map();
+    this.availableSlots = new Map();
   }
 
   // User methods
@@ -268,6 +279,57 @@ export class MemStorage implements IStorage {
       }
       this.payments.set(id, payment);
       return payment;
+    }
+    return undefined;
+  }
+
+  // Available slots methods
+  async createAvailableSlot(insertSlot: InsertAvailableSlot): Promise<AvailableSlot> {
+    const id = randomUUID();
+    const slot: AvailableSlot = {
+      ...insertSlot,
+      id,
+      isBooked: false,
+      consultationId: null,
+      createdAt: new Date(),
+    };
+    this.availableSlots.set(id, slot);
+    return slot;
+  }
+
+  async getAvailableSlots(): Promise<AvailableSlot[]> {
+    return Array.from(this.availableSlots.values()).sort((a, b) => {
+      // Sort by date first, then by time
+      if (a.date !== b.date) {
+        return a.date.localeCompare(b.date);
+      }
+      return a.time.localeCompare(b.time);
+    });
+  }
+
+  async getAvailableSlotsForBooking(): Promise<AvailableSlot[]> {
+    const today = new Date().toISOString().split('T')[0];
+    return Array.from(this.availableSlots.values())
+      .filter(slot => !slot.isBooked && slot.date >= today)
+      .sort((a, b) => {
+        if (a.date !== b.date) {
+          return a.date.localeCompare(b.date);
+        }
+        return a.time.localeCompare(b.time);
+      });
+  }
+
+  async deleteAvailableSlot(id: string): Promise<boolean> {
+    return this.availableSlots.delete(id);
+  }
+
+  async bookSlot(slotId: string, consultationId: string): Promise<AvailableSlot | undefined> {
+    const slot = this.availableSlots.get(slotId);
+    if (slot && !slot.isBooked) {
+      slot.isBooked = true;
+      slot.consultationId = consultationId;
+      this.availableSlots.set(slotId, slot);
+      return slot;
     }
     return undefined;
   }
