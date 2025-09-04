@@ -1,6 +1,8 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { storage } from "./storage";
+import bcrypt from "bcrypt";
 
 const app = express();
 app.use(express.json());
@@ -36,8 +38,40 @@ app.use((req, res, next) => {
   next();
 });
 
+async function seedAdminAccount() {
+  try {
+    // Check if admin account already exists
+    const adminUser = await storage.getUserByUsername('admin');
+    if (adminUser) {
+      log('Admin account already exists');
+      return;
+    }
+
+    // Create admin account
+    const hashedPassword = await bcrypt.hash('admin123', 10);
+    const adminData = {
+      username: 'admin',
+      password: hashedPassword,
+      email: null,
+      firstName: 'Elizabeth',
+      lastName: 'May',
+      role: 'admin' as const,
+    };
+
+    const admin = await storage.createUser(adminData);
+    await storage.updateUserRole(admin.id, 'admin');
+    
+    log('Admin account created successfully: admin/admin123');
+  } catch (error) {
+    console.error('Failed to seed admin account:', error);
+  }
+}
+
 (async () => {
   const server = await registerRoutes(app);
+
+  // Seed admin account if it doesn't exist
+  await seedAdminAccount();
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;

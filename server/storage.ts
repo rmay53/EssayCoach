@@ -171,12 +171,6 @@ export class MemStorage implements IStorage {
     );
   }
 
-  async getAllUsers(): Promise<User[]> {
-    return Array.from(this.users.values()).sort(
-      (a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime()
-    );
-  }
-
   async createUser(insertUser: InsertUser): Promise<User> {
     const id = randomUUID();
     const isAdmin = insertUser.role === 'admin';
@@ -190,15 +184,16 @@ export class MemStorage implements IStorage {
       isApproved: isAdmin ? true : false, // Auto-approve admin accounts
       approvedBy: isAdmin ? id : null,
       approvedAt: isAdmin ? new Date() : null,
-      createdAt: new Date(),
-      updatedAt: new Date()
+      createdAt: new Date()
     };
     this.users.set(id, user);
     return user;
   }
 
   async getAllUsers(): Promise<User[]> {
-    return Array.from(this.users.values());
+    return Array.from(this.users.values()).sort(
+      (a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime()
+    );
   }
 
   // Consultation methods
@@ -240,6 +235,7 @@ export class MemStorage implements IStorage {
     const essay: Essay = {
       ...insertEssay,
       id,
+      userId: insertEssay.userId || null,
       status: "submitted",
       uploadDate: new Date(),
       wordLimit: insertEssay.wordLimit || null,
@@ -433,6 +429,7 @@ export class MemStorage implements IStorage {
     const notification: Notification = {
       ...insertNotification,
       id,
+      relatedId: insertNotification.relatedId || null,
       isRead: false,
       createdAt: new Date(),
     };
@@ -463,10 +460,10 @@ export class MemStorage implements IStorage {
   }
 
   async markAllNotificationsAsRead(): Promise<void> {
-    for (const [id, notification] of this.notifications) {
+    Array.from(this.notifications.entries()).forEach(([id, notification]) => {
       notification.isRead = true;
       this.notifications.set(id, notification);
-    }
+    });
   }
 }
 
