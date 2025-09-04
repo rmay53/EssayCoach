@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -33,6 +34,7 @@ interface AuthPageProps {
 export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
+  const [, setLocation] = useLocation();
 
   const loginForm = useForm<LoginData>({
     resolver: zodResolver(loginSchema),
@@ -65,6 +67,13 @@ export default function AuthPage({ onAuthSuccess }: AuthPageProps) {
           description: 'You have successfully logged in.',
         });
         onAuthSuccess(result);
+        
+        // Redirect based on user role
+        if (result.user?.role === 'admin') {
+          setLocation('/admin');
+        } else {
+          setLocation('/dashboard');
+        }
       } else {
         toast({
           title: 'Login failed',
